@@ -331,3 +331,8 @@
 .theme-retro .mimic .mv.alarm { fill: #b3261e; }
 .theme-retro .mimic .ms.hot { fill: #8a1a14; }
 .theme-retro .mimic .ms.cold { fill: #163c78; }
+.theme-retro .rodmap, .theme-retro .zonemap { background: #2b3430; border-radius: 50%; }
+.theme-retro .rod-body { fill: #1c221f; }
+.theme-retro .axial-bar { fill: #1d4f9a; }
+.theme-retro .zonemap-val { fill: #f2efe4; }
+.theme-retro .rodmap-legend { color: var(--muted); }

@@ -1,74 +1,88 @@
 /**
- * Coolant boundary for the neutronics (R1): an algebraic heat balance along
- * each zone's average channel at fixed flow. Water enters subcooled at the
- * bottom, heats, boils, and the void fraction follows from the steam quality
- * with a fixed slip ratio. Void and coolant temperature lag the balance by
- * VOID_TAU. The full circulation model (pumps, drums, flow) replaces this in R2.
+ * Fuel channels: a heat balance along each zone's average channel. Water
+ * enters subcooled at the bottom (drum water mixed with feedwater), heats,
+ * boils, and the void fraction follows from the steam quality with a fixed
+ * slip ratio. Each half of the core is fed by its own loop (pressure, flow,
+ * inlet enthalpy). Void and coolant temperature lag the balance by VOID_TAU.
  */
-import { AXIAL_NODES, CHANNEL_PRESSURE, FEED_TEMP, RATED_FLOW, RATED_THERMAL_MW, VOID_SLIP, VOID_TAU, ZONES } from '../params';
-import { hL, satP, tFromHL } from '../water/water';
+import { AXIAL_NODES, CHANNEL_HEAD, FEED_TEMP, HALF_RATED_FLOW, RATED_THERMAL_MW, VOID_SLIP, VOID_TAU, ZONES } from '../params';
+import { hL, satP, type Saturation, tFromHL } from '../water/water';
+import { zoneHalf } from './lattice';
 
-const SAT = satP(CHANNEL_PRESSURE);
-const RHO_RATIO = SAT.vf / SAT.vg; // ρg/ρl
-const HFG = SAT.hg - SAT.hf;
-const H_FEED = hL(FEED_TEMP);
+export const H_FEED = hL(FEED_TEMP);
+export const NODE_RATED_MW = RATED_THERMAL_MW / (ZONES * AXIAL_NODES);
+/** Zones per half of the core. */
+export const ZONES_PER_HALF = ZONES / 2;
 
-/**
- * Channel inlet enthalpy, kJ/kg: loop water at `loopTemp` (saturated at power)
- * mixed with feedwater matching the steam produced by `thermalMW`.
- */
-export function inletEnthalpy(thermalMW: number, loopTemp: number, flowFrac: number): number {
-  const h = Math.min(SAT.hf, hL(loopTemp));
-  const w = RATED_FLOW * Math.max(0.02, flowFrac);
-  const feed = Math.max(0, thermalMW * 1000) / (SAT.hg - H_FEED); // kg/s of steam, replaced by feedwater
-  return h - (Math.min(feed, w) / w) * (h - H_FEED);
+/** Boundary conditions from each loop (index 0 = left half / loop 1, 1 = right half / loop 2). */
+export interface ChannelBC {
+  /** Drum pressure, MPa. */
+  p: [number, number];
+  /** Channel inlet enthalpy, kJ/kg. */
+  hIn: [number, number];
+  /** Flow through the half's channels, kg/s. */
+  flow: [number, number];
 }
 
-/** Void fraction from steam quality (slip model). */
-export function voidFraction(x: number): number {
+/** Saturation where the channels boil: drum pressure plus the static and friction head. */
+export const channelSat = (pDrum: number, out?: Saturation) => satP(pDrum + CHANNEL_HEAD, out);
+
+/** Void fraction from steam quality at a saturation state (slip model). */
+export function voidFraction(x: number, sat: Saturation): number {
   if (x <= 0) return 0;
   if (x >= 1) return 1;
-  return x / (x + (1 - x) * RHO_RATIO * VOID_SLIP);
+  return x / (x + (1 - x) * (sat.vf / sat.vg) * VOID_SLIP);
+}
+
+/** Inlet enthalpy: drum water mixed with `feed` kg/s of feedwater in a loop flow `flow`. */
+export function mixedInlet(pDrum: number, feed: number, flow: number): number {
+  const hf = satP(pDrum).hf;
+  const w = Math.max(1, flow);
+  return hf - (Math.min(Math.max(0, feed), w) / w) * (hf - H_FEED);
 }
 
 /**
- * Steady coolant state for given node heat (MW per node, index k·ZONES + z),
- * inlet temperature (°C) and flow fraction. Fills `tOut` (°C) and `voidOut`.
+ * Inlet enthalpy at steady state: feedwater replaces the steam made by
+ * `heatMW` (core plus pump heat, less cooldown) in a half's loop.
  */
-export function channelBalance(heatMW: ArrayLike<number>, hIn: number, flowFrac: number, tOut: Float64Array, voidOut: Float64Array): void {
-  const flow = (RATED_FLOW / ZONES) * Math.max(0.02, flowFrac); // kg/s per zone
+export function steadyInlet(pDrum: number, heatMW: number, flow: number): number {
+  const s = satP(pDrum);
+  return mixedInlet(pDrum, (Math.max(0, heatMW) * 1000) / (s.hg - H_FEED), flow);
+}
+
+const sats: [Saturation, Saturation] = [{} as Saturation, {} as Saturation];
+
+/**
+ * Steady coolant state for the node heat (MW per node, index k·ZONES + z).
+ * Fills node coolant temperature (°C) and void, and per-half outlet quality.
+ */
+export function channelBalance(heatMW: ArrayLike<number>, bc: ChannelBC, tOut: Float64Array, voidOut: Float64Array, quality?: [number, number]): void {
+  channelSat(bc.p[0], sats[0]);
+  channelSat(bc.p[1], sats[1]);
+  if (quality) quality.fill(0);
   for (let z = 0; z < ZONES; z++) {
-    let h = hIn;
+    const half = zoneHalf(z);
+    const sat = sats[half];
+    const hfg = sat.hg - sat.hf;
+    const flow = Math.max(HALF_RATED_FLOW * 0.005, bc.flow[half]) / ZONES_PER_HALF; // kg/s per zone
+    let h = bc.hIn[half];
     for (let k = 0; k < AXIAL_NODES; k++) {
       const i = k * ZONES + z;
       const q = (heatMW[i]! * 1000) / flow; // kJ/kg across the node
       const hMid = h + q / 2;
       h += q;
-      const x = (hMid - SAT.hf) / HFG;
+      const x = (hMid - sat.hf) / hfg;
       if (x <= 0) {
-        tOut[i] = tFromHL(hMid);
+        tOut[i] = Math.min(sat.t, tFromHL(hMid));
         voidOut[i] = 0;
       } else {
-        tOut[i] = SAT.t;
-        voidOut[i] = voidFraction(x);
+        tOut[i] = sat.t;
+        voidOut[i] = voidFraction(x, sat);
       }
     }
+    if (quality) quality[half] += (h - sat.hf) / hfg / ZONES_PER_HALF;
   }
 }
-
-/** Mean channel outlet steam quality for the same balance (for display). */
-export function outletQuality(heatMW: ArrayLike<number>, hIn: number, flowFrac: number): number {
-  const flow = RATED_FLOW * Math.max(0.02, flowFrac);
-  let q = 0;
-  for (let i = 0; i < heatMW.length; i++) q += heatMW[i]!;
-  return (hIn + (q * 1000) / flow - SAT.hf) / HFG;
-}
-
-/** Temperature of liquid at enthalpy h (capped at saturation). */
-export const liquidTemp = (h: number) => Math.min(SAT.t, tFromHL(h));
-
-export const SATURATION_TEMP = SAT.t;
-export const NODE_RATED_MW = RATED_THERMAL_MW / (ZONES * AXIAL_NODES);
 
 /** Relax node coolant temperature and void towards the balance. */
 export function relaxCoolant(t: number[], v: number[], tEq: Float64Array, vEq: Float64Array, dt: number): void {

@@ -13,6 +13,7 @@ import { readPlant } from './read';
 import type { Unit2State } from './state';
 import { stepPlant } from './step';
 import { TAGS } from './tags';
+import { plantCommand } from './commands';
 
 export type { Unit2State } from './state';
 
@@ -28,6 +29,7 @@ export function createUnit2Model(): PlantModel<Unit2State> {
     step: stepPlant,
     read: readPlant,
     command: (s: Unit2State, _inputs: InputValues, name: string, args: unknown, ctx: StepContext): CommandResult<Unit2State> | void => {
+      if (plantCommand(s, name, args, ctx)) return;
       const r = gameCommand(GAME, s, name, args, ctx);
       if (!r.handled) throw new Error(`Unknown command: ${name}`);
       return r.result;

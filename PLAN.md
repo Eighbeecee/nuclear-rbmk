@@ -9,7 +9,7 @@ The aim is the same fidelity as the PWR: simplified where realism would only add
 - the operational reactivity margin (ORM);
 - the positive scram effect of the original rod design.
 
-**Progress:** R0 and R1 are complete (section 7 notes what R1 changed in this plan). The open questions are settled (section 9); a few smaller defaults are listed there too.
+**Progress:** R0 to R5 are complete (section 7 notes what they changed in this plan). The open questions are settled (section 9); a few smaller defaults are listed there too.
 
 **Controls are deliberately different from the PWR.** There is no boron: reactivity is controlled only by rods (and xenon). The operator selects and drives individual control rods from a rod selection panel that shows every rod as a lamp in its place in the core lattice, watches a radial power map as well as an axial one, and gets the operational reactivity margin from a plant computer with a delay. Section 3.1 has the details.
 
@@ -375,6 +375,26 @@ Each milestone ends with something runnable, as with the PWR.
 - Rod drive in R1 is by group (8 manual sectors, all manual rods, USP, AR, LAR, AZ for re-cocking) with hold-to-move buttons; the rod selection panel arrives in R4/R5.
 - AZ-5 already trips on excess power (110 %) and short period (10 s); R4 adds the rest.
 - Starting states are built in the balanced state the local regulators would hold (the solver averages each node with its opposite), with extra manual rods fully inserted in mirror pairs rather than every rod pushed a little deeper, which keeps the axial shape balanced at any power.
+
+**What R2 and R3 changed in this plan:**
+- Each loop's drums, risers, channels and downcomers are lumped into one saturated volume (mass and energy balances, two-phase equilibrium for pressure). Drum level is what is left in the drums after the risers' void, which gives shrink and swell.
+- Channels boil at drum pressure plus a 0.15 MPa static head, so a cold loop at low pressure does not boil.
+- Natural circulation flows forward through the stopped pumps; there is no separate bypass.
+- Heat reaches the coolant from the fuel temperature, so fuel heat storage delays it in fast transients.
+- The drum pressure regulator's output is a steam demand, split-range over the synchronised turbines and then BRU-K, so it hands over without a bump after a turbine trip.
+- Feedwater temperature is fixed at 165 °C (the deaerator is not modelled).
+- The MCPs are always powered from offsite; the turbine-generator rundown supply for the 1986 test arrives with that scenario (R7).
+- Starting states carry a few pcm of constant calibration bias (what the rod search leaves over), so each starts exactly critical or exactly at its subcritical margin.
+
+**What R4 and R5 changed in this plan:**
+- The ORM is the worth of all inserted absorbers from an extra shape solve with the absorbers removed, divided by the average worth of one manual rod moved from 0 to 7 m. A first-order importance-weighted sum fell as rods went in (more inserted rods flattened the flux) and was dropped. The reference rod pattern now holds 10 % of the manual rods fully in, giving about 50 rods (upgraded core) and 40 (1986 core) at full power.
+- SKALA recalculates the ORM every 300 s, or 120 s after a request; a switch shows the live value for training.
+- Rod selection: up to four rods, or a group (8 sectors, all manual rods, USP). Regulator rods can be taken to manual one at a time.
+- The power regulator has three modes: Off, AR (global, 4 AR rods) and LAR (12 local rods, error half local zone power and half global). Its rate term comes from the smoothed reactor period, because raw power differences jump at each shape solve.
+- Stepbacks: a lost turbine sets 50 %, a lost pump 60 %. They drive the regulator rods and sectors 2 and 6, stop at 1.08 × target, and pause the regulator; it then resumes from a capped reference.
+- AZ-5 now also trips on drum level and pressure, loss of pumps on a loop, both turbines lost, and ECCS start. The turbine and drum trips can be blocked (as in the 1986 test). Reset is refused while any signal is present. Rod withdrawal is blocked during AZ-5, with AZ rods not cocked, or with a period under 30 s.
+- ECCS injects 150 kg/s per loop at 40 °C on low drum level with low pressure, or by hand.
+- The screens use five new widgets: the rod selection map, selected rods, axial shape, zone power map and the plant mimic. Keys: 1–8 for screens, G cycles the rod group, Esc clears the selection, R requests a SKALA run.
 
 ---
 

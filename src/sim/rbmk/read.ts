@@ -4,11 +4,14 @@ import type { TagValues } from '../../engine/types';
 import { totalDecayHeat } from '../core/decayHeat';
 import { equilibriumXenon } from '../core/poisons';
 import { readGame } from '../game/game';
-import { DESIGNS, RATED_THERMAL_MW } from '../params';
+import { DESIGNS, ECCS_FLOW, RATED_THERMAL_MW } from '../params';
 import { ALARMS } from './alarms';
 import { leftRightTilt, maxFuelCentreline, maxNodePower, reactivityBreakdown, thermalPower } from './core';
 import { GAME } from './game';
-import { zoneHalf } from './lattice';
+import { generatorOutput, turbineStateLabel } from './steam';
+import { tFromHL } from '../water/water';
+import { RODS, zoneHalf } from './lattice';
+import { regulatorAtLimit } from './control';
 import type { Unit2State } from './state';
 
 const XE_EQ_100 = equilibriumXenon(1);
@@ -34,7 +37,28 @@ export function readPlant(s: Unit2State, out: TagValues): void {
   out['RX.RHO.COOLANT'] = b.coolant;
   out['RX.XENON.REL'] = (mean(c.poisons.map((p) => p.xenon)) / XE_EQ_100) * 100;
 
-  out['ROD.ORM'] = c.derived.orm;
+  const ctl = s.ctl;
+  const live = c.derived.orm;
+  out['ROD.ORM.LIVE'] = live;
+  out['ROD.ORM'] = s.ormLive ? live : ctl.skala.orm;
+  out['ROD.ORM.AGE'] = s.ormLive ? 0 : ctl.skala.age / 60;
+  out['ROD.ORM.PENDING'] = ctl.skala.pending;
+  out['ROD.SELECTED'] = JSON.stringify(ctl.selected);
+  out['ROD.MOTION'] = JSON.stringify(c.rods.motion);
+  out['ROD.MANUAL_REGS'] = JSON.stringify(ctl.manualRegs);
+  out['ROD.WITHDRAW.BLOCK'] = ctl.withdrawBlock || '—';
+  out['AZ.COCKED'] = RODS.every((r) => r.kind !== 'AZ' || c.rods.pos[r.i]! < 0.05);
+  out['REG.REF'] = ctl.reg.ref;
+  out['REG.ERROR'] = ctl.reg.mode ? ((c.kinetics.n * RATED_THERMAL_MW - ctl.reg.ref) / RATED_THERMAL_MW) * 100 : NaN;
+  const avg = (kind: string) => mean(RODS.filter((r) => r.kind === kind).map((r) => c.rods.pos[r.i]!));
+  out['REG.AR.POS'] = avg('AR');
+  out['REG.LAR.POS'] = avg('LAR');
+  out['REG.LIMIT'] = regulatorAtLimit(ctl, c);
+  out['TRIP.SIGNALS'] = s.protection.signals.length ? s.protection.signals.join(', ') : '—';
+  out['STEPBACK.ACTIVE'] = ctl.stepback.active;
+  out['STEPBACK.TARGET'] = ctl.stepback.active ? ctl.stepback.target * 100 : NaN;
+  out['ECCS.ACTIVE'] = s.protection.eccs;
+  out['ECCS.FLOW'] = s.protection.eccs ? 2 * ECCS_FLOW : 0;
   out['ROD.ORM.LIMIT'] = DESIGNS[c.design].ormLimit;
   out['ROD.POS'] = JSON.stringify(c.rods.pos.map((p) => Math.round(p * 100) / 100));
   out['ROD.MOVING'] = c.rods.motion.filter((m) => m !== 0).length;
@@ -51,6 +75,47 @@ export function readPlant(s: Unit2State, out: TagValues): void {
   out['CORE.GRAPHITE.MAX'] = Math.max(...c.graphite);
   out['CORE.VOID.AVG'] = mean(c.void) * 100;
   out['CORE.COOLANT.AVG'] = mean(c.coolant);
+
+  s.circ.loops.forEach((l, h) => {
+    const n = h + 1;
+    out[`LOOP.${n}.FLOW`] = l.flow;
+    out[`LOOP.${n}.HEAT`] = c.out.heat[h]!;
+    out[`LOOP.${n}.QUALITY`] = Math.max(0, c.out.quality[h]!) * 100;
+    out[`LOOP.${n}.INLET`] = Math.min(l.t, tFromHL(c.bc.hIn[h]!));
+    out[`LOOP.${n}.CAV`] = l.margin;
+    out[`DRUM.${n}.PRESS`] = l.p;
+    out[`DRUM.${n}.LEVEL`] = l.level;
+    out[`DRUM.${n}.TEMP`] = l.t;
+    out[`STEAM.${n}.FLOW`] = l.steam;
+    out[`FW.${n}.FLOW`] = l.feed;
+    out[`FW.${n}.VALVE`] = s.feed.valve[h]! * 100;
+  });
+  s.circ.pumps.forEach((p, k) => {
+    out[`MCP.${k + 1}.SPEED`] = p.speed * 100;
+    out[`MCP.${k + 1}.FLOW`] = p.flow;
+  });
+  out['PUMPS.MW'] = s.circ.loops[0].pumpMW + s.circ.loops[1].pumpMW;
+  out['COOLDOWN.MW'] = s.circ.loops[0].cooldownMW + s.circ.loops[1].cooldownMW;
+  const st = s.steam;
+  out['HDR.PRESS'] = st.header;
+  out['PRESS.REG'] = st.actuator === 'turbines' ? 'Turbines' : st.actuator === 'bruk' ? 'BRU-K' : 'None';
+  out['BRUK.POS'] = st.bruk * 100;
+  out['BRUK.FLOW'] = st.flows.bruk;
+  out['BRUA.POS'] = st.brua * 100;
+  out['SAFETY.OPEN'] = st.safety[0] || st.safety[1];
+  st.turbines.forEach((t, k) => {
+    out[`TG.${k + 1}.STATE`] = turbineStateLabel(t);
+    out[`TG.${k + 1}.SPEED`] = t.speed;
+    out[`TG.${k + 1}.GV`] = (t.latched ? t.gv : 0) * 100;
+    out[`TG.${k + 1}.MWE`] = t.breaker ? Math.max(0, t.mwe) : 0;
+    out[`TG.${k + 1}.STEAM`] = st.flows.turbines[k]!;
+    out[`TG.${k + 1}.ONLINE`] = t.breaker;
+  });
+  const mwe = generatorOutput(st);
+  out['GEN.MWE'] = mwe;
+  const mwt = thermalPower(c) * RATED_THERMAL_MW;
+  out['PLANT.EFFICIENCY'] = mwt > 50 ? (mwe / mwt) * 100 : 0;
+  out['EFW.RUNNING'] = s.feed.efw;
 
   out['AZ5.ACTIVE'] = s.az5.active;
   out['AZ5.CAUSE'] = s.az5.cause || '—';

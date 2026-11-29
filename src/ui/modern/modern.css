@@ -372,3 +372,37 @@
 .hdr-sound { display: flex; flex-direction: column; gap: 6px; }
 .hdr-menu-body .hdr-volume-row { flex-direction: row; align-items: center; gap: 8px; padding-left: 24px; }
 .hdr-volume { flex: 1; accent-color: var(--accent); }
+
+/* ---------------------------------------------------------------- RBMK: rod map, axial shape, zone map */
+.w-rodmap { display: flex; flex-direction: column; gap: 8px; }
+.rodmap { width: 100%; max-width: 640px; align-self: center; height: auto; }
+.rodmap-zone, .zonemap-zone { stroke: var(--border); stroke-width: 1; }
+.rodmap-edge { fill: none; stroke: var(--muted); stroke-width: 2; }
+.rod { cursor: pointer; }
+.rod:focus { outline: none; }
+.rod-body { fill: var(--panel-2); stroke: var(--rod, var(--muted)); stroke-width: 2.5; }
+.rod-ins { fill: none; stroke: var(--rod, var(--muted)); stroke-width: 5; opacity: 0.9; }
+.rod-rr { --rod: #9aa7b4; }
+.rod-ar { --rod: #3fbf6f; }
+.rod-lar { --rod: #2ec4c4; }
+.rod-usp { --rod: #f5b301; }
+.rod-az { --rod: #ff5a4a; cursor: not-allowed; }
+.rod.auto .rod-body { fill: rgba(79, 163, 255, 0.35); }
+.rod.selected .rod-body { stroke: #fff; stroke-width: 4; fill: rgba(255, 255, 255, 0.25); }
+.rod:focus-visible .rod-body { stroke: var(--accent); stroke-width: 4; }
+.rod.moving .rod-ins { animation: rod-move 0.6s ease-in-out infinite alternate; }
+@keyframes rod-move { from { opacity: 0.4; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .rod.moving .rod-ins { animation: none; } }
+.rodmap-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); justify-content: center; }
+.rod-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2.5px solid var(--rod); margin-right: 5px; vertical-align: -1px; }
+.rodsel-list { list-style: none; margin: 0 0 8px; padding: 0; font-size: 13px; display: flex; flex-direction: column; gap: 3px; }
+.rodsel-list b { font-family: var(--mono); font-weight: 600; }
+.w-axial svg { width: 100%; max-width: 300px; height: auto; }
+.axial-bar { fill: var(--accent); }
+.axial-bar.high { fill: var(--warn); }
+.axial-avg { stroke: var(--muted); stroke-dasharray: 3 3; }
+.axial-label { font-size: 10px; fill: var(--muted); }
+.zonemap { width: 100%; max-width: 280px; height: auto; display: block; margin: 0 auto; }
+.zonemap-zone { cursor: pointer; }
+.zonemap-val { font: 600 13px var(--mono); fill: var(--text); pointer-events: none; }
+.w-mimic .mimic { max-height: 70vh; }

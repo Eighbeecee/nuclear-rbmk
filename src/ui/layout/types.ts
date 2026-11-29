@@ -27,6 +27,11 @@ export type Widget =
   | { kind: 'button'; input: string; label?: string; style?: 'danger' | 'primary' | 'normal' }
   | { kind: 'trend'; title: string; pens: Pen[]; unit?: string; min?: number; max?: number; log?: boolean; height?: number }
   /** Composite widgets with bespoke rendering. */
+  | { kind: 'rodMap' }
+  | { kind: 'selectedRods' }
+  | { kind: 'axialShape' }
+  | { kind: 'zoneMap' }
+  | { kind: 'mimic' }
   | { kind: 'scenario' }
   | { kind: 'scenarioList' }
   | { kind: 'faults' }

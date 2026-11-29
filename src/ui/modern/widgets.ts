@@ -7,6 +7,7 @@ import type { Widget } from '../layout/types';
 import { gridForecastWidget, gridScoreWidget, gridSessionWidget } from './gridWidgets';
 import { retroWidget } from '../retro/widgets';
 import { tutorialsWidget } from './tutorialWidgets';
+import { axialShapeWidget, rbmkMimic, rodMapWidget, selectedRodsWidget, zoneMapWidget } from './rbmkWidgets';
 import { faultsWidget, scenarioListWidget, scenarioWidget } from './scenarioWidgets';
 import { TrendChart, type TrendRegistry } from './trend';
 
@@ -52,6 +53,14 @@ export function widgetRefs(w: Widget): string[] {
       return [w.input, ...(w.readback ? [w.readback] : [])];
     case 'trend':
       return w.pens.map((p) => p.tag);
+    case 'rodMap':
+      return ['rodMap', 'ROD.POS', 'ROD.SELECTED'];
+    case 'selectedRods':
+      return ['ROD.SELECTED'];
+    case 'axialShape':
+      return ['CORE.AXIAL', 'CORE.AO'];
+    case 'zoneMap':
+      return ['zoneMap', ...Array.from({ length: 12 }, (_, z) => `CORE.ZONE.${z + 1}`), 'CORE.TILT'];
     default:
       return [w.kind];
   }
@@ -89,6 +98,16 @@ function renderWidgetInner(w: Widget, ctx: UiContext, trends: TrendRegistry): Re
       return buttonWidget(w, ctx);
     case 'trend':
       return trendWidget(w, ctx, trends);
+    case 'rodMap':
+      return rodMapWidget(ctx);
+    case 'selectedRods':
+      return selectedRodsWidget(ctx);
+    case 'axialShape':
+      return axialShapeWidget(ctx);
+    case 'zoneMap':
+      return zoneMapWidget(ctx);
+    case 'mimic':
+      return rbmkMimic(ctx);
     case 'scenario':
       return scenarioWidget(ctx);
     case 'scenarioList':

@@ -146,18 +146,132 @@ export const GRAPHITE_DT_RATED = 260;
 /** Graphite stack thermal time constant, s (about 1.3 h). */
 export const GRAPHITE_TAU = 4700;
 
-// ---------------------------------------------------------------- Coolant (R1 boundary model, replaced in R2)
-/** Channel pressure, MPa. */
-export const CHANNEL_PRESSURE = 7.0;
+// ---------------------------------------------------------------- Channels
+/** Nominal drum separator pressure, MPa (saturation about 285 °C). */
+export const CHANNEL_PRESSURE = 6.9;
+/** Boiling in the channels happens at drum pressure plus this static and friction head, MPa. */
+export const CHANNEL_HEAD = 0.15;
 /**
  * Feedwater temperature, °C. Channel inlet water is drum water (saturated at
  * power) mixed with feedwater in proportion to the steam flow, so the inlet
  * subcooling grows with power: about 14 K at full power, under 1 K at 5 %.
  */
 export const FEED_TEMP = 165;
-/** Total coolant flow at rated conditions, kg/s (about 38 500 t/h). */
+/** Total coolant flow at rated conditions, kg/s (about 38 500 t/h), half through each loop. */
 export const RATED_FLOW = 10700;
+export const HALF_RATED_FLOW = RATED_FLOW / 2;
 /** Steam/liquid velocity ratio for the void fraction. */
 export const VOID_SLIP = 1.5;
 /** Void and coolant temperature follow the channel heat balance with this lag, s. */
 export const VOID_TAU = 1.0;
+
+// ---------------------------------------------------------------- Circulation (per half of the core)
+/** Main circulation pumps per half (normally three running, one standby). */
+export const MCP_PER_HALF = 4;
+/** Rated flow per pump, kg/s (three pumps carry a half's rated flow). */
+export const MCP_RATED_FLOW = HALF_RATED_FLOW / 3;
+/** Pump head at zero flow and at rated flow, full speed, MPa. */
+export const MCP_SHUTOFF_HEAD = 2.6;
+export const MCP_RATED_HEAD = 2.0;
+/** Flow control valve (ZRK) pressure drop at rated pump flow, fully open, MPa; normal opening. */
+export const ZRK_DROP_OPEN = 0.05;
+export const ZRK_NORMAL = 0.8;
+/** Electrical power per pump at rated speed and flow, MW (ends up as heat in the coolant). */
+export const MCP_POWER_MW = 5.5;
+/** Pump spin-up and coastdown time constants, s. */
+export const MCP_SPINUP_TAU = 5;
+export const MCP_COASTDOWN_TAU = 30;
+/** Loop flow follows the pump/loop balance with this lag, s (fluid inertia). */
+export const LOOP_FLOW_TAU = 2;
+/** Two-phase friction: loop resistance grows by this factor per unit outlet quality. */
+export const TWO_PHASE_MULTIPLIER = 8;
+/** Height of the two-phase riser column driving natural circulation, m. */
+export const RISER_HEIGHT = 25;
+/** Resistance of the natural-circulation path through stopped pumps, × the loop resistance. */
+export const STOPPED_PATH_FACTOR = 3;
+/** Pump suction: required subcooling at rated pump flow (grows with flow²), K. */
+export const MCP_NPSH_SUBCOOLING = 2;
+/** Static head at the pump suction above drum pressure, MPa. */
+export const SUCTION_HEAD = 0.3;
+
+/** Drum separators (two per half, lumped), two-phase risers and channels, and liquid-filled downcomers/headers, m³ per half. */
+export const DRUM_VOLUME = 250;
+export const RISER_VOLUME = 40;
+export const DOWNCOMER_VOLUME = 150;
+/** Normal drum level, % of the drum volume. */
+export const DRUM_LEVEL_NORMAL = 50;
+
+/** Cooldown (purification and shutdown cooling) circuit: heat removed per K above 40 °C, MW/K, and capacity, MW. */
+export const COOLDOWN_GAIN = 2.4;
+export const COOLDOWN_MAX_MW = 60;
+export const COOLDOWN_BASE_TEMP = 40;
+
+// ---------------------------------------------------------------- Steam
+/** Steam line coefficient: flow per drum half = K·√(ρg·Δp), kg/s per √(kg/m³·MPa). */
+export const STEAM_LINE_K = 245;
+/** Turbine-generators: rated steam flow and output each, throttle reference pressure. */
+export const TG_COUNT = 2;
+export const TG_RATED_FLOW = 805;
+export const TG_RATED_MWE = 500;
+export const TG_VALVE_CAPACITY = 1.1 * TG_RATED_FLOW;
+export const TG_REF_PRESSURE = 6.6; // MPa at the turbine stop valves
+/** Effective enthalpy drop to electrical output at the reference pressure, kJ/kg (so 805 kg/s → about 500 MWe). */
+export const TG_DH_EFF = 627;
+export const TG_RATED_RPM = 3000;
+export const TG_OVERSPEED_RPM = 3300;
+export const TG_INERTIA_H = 4;
+export const TG_MVA = 588;
+export const TG_LOSS_MW = 5;
+export const TG_ACCEL_RPM_PER_MIN = 500;
+export const TG_SYNC_WINDOW_RPM = 6;
+export const TG_SYNC_MIN_LOAD = 20;
+/** BRU-K (steam dump to the condenser) and BRU-A (to atmosphere) capacities at the reference pressure, kg/s. */
+export const BRUK_CAPACITY = 1000;
+export const BRUA_CAPACITY = 160;
+/** BRU-A opens above this drum pressure, over this band, MPa. */
+export const BRUA_SETPOINT = 7.6;
+export const BRUA_BAND = 0.3;
+/** Main safety valves (GPK): open above this drum pressure; capacity at that pressure, kg/s. */
+export const SAFETY_VALVE_SETPOINT = 8.2;
+export const SAFETY_VALVE_RESEAT = 7.8;
+export const SAFETY_VALVE_CAPACITY = 1600;
+/** BRU-K backs up the turbines above this margin over the pressure setpoint, MPa. */
+export const BRUK_BACKUP_MARGIN = 0.25;
+
+// ---------------------------------------------------------------- Feedwater
+/** Feedwater regulating valve capacity per half with the main feed pumps, kg/s. */
+export const FW_VALVE_CAPACITY = 1100;
+/** Emergency feed pumps: capacity per half, kg/s. */
+export const EFW_CAPACITY = 100;
+/** Feedwater level control gains: kg/s per % level error, integral time, s. */
+export const FW_KP = 25;
+export const FW_TI = 120;
+/** Emergency feed starts automatically below this drum level, %. */
+export const EFW_AUTO_LEVEL = 30;
+
+// ---------------------------------------------------------------- Control and protection (R4)
+/** Individually selected rods driven together at most. */
+export const MAX_SELECTED_RODS = 4;
+/** Power regulator: error (fraction of rated) for full rod speed, deadband, rate (derivative) time, s. */
+export const REG_FULL_SPEED_ERROR = 0.04;
+export const REG_DEADBAND = 0.002;
+export const REG_RATE_TIME = 30;
+/** AZ-5 set points. */
+export const AZ5_POWER = 1.1;
+export const AZ5_PERIOD = 20;
+export const AZ5_DRUM_LEVEL_LOW = 20;
+export const AZ5_DRUM_LEVEL_HIGH = 80;
+export const AZ5_DRUM_PRESSURE = 7.7;
+/** Rod withdrawal is blocked while the period is shorter than this, s. */
+export const WITHDRAW_BLOCK_PERIOD = 30;
+/** Power reduction (stepback) targets: one turbine lost, one circulation pump lost (fraction of rated). */
+export const STEPBACK_TURBINE = 0.5;
+export const STEPBACK_PUMP = 0.6;
+/** SKALA recalculates ORM this often, and a requested calculation takes this long, s. */
+export const SKALA_PERIOD = 300;
+export const SKALA_REQUEST_TIME = 120;
+/** ECCS: injection per loop (kg/s) at this temperature (°C); actuates below this drum level (%) and pressure (MPa). */
+export const ECCS_FLOW = 150;
+export const ECCS_TEMP = 40;
+export const ECCS_LEVEL = 10;
+export const ECCS_PRESSURE = 6;

@@ -29,7 +29,8 @@ import {
   KINETICS_SUBSTEP,
   LAMBDA_PROMPT,
   NEUTRON_SOURCE,
-  RATED_THERMAL_MW,
+  CHANNEL_PRESSURE,
+  HALF_RATED_FLOW,
   ROD_DRIVE_SPEED,
   SAMARIUM_SIGMA_EQ,
   SM_BURNOUT_100,
@@ -40,10 +41,12 @@ import {
   XENON_SIGMA_EQ100,
   ZONES,
 } from '../params';
-import { channelBalance, inletEnthalpy, NODE_RATED_MW, relaxCoolant, SATURATION_TEMP } from './channels';
+import { type ChannelBC, channelBalance, NODE_RATED_MW, relaxCoolant, steadyInlet } from './channels';
+import { zoneHalf } from './lattice';
+import { satP } from '../water/water';
 import { INSERTION_PAIRS, oppositeZone, REFERENCE_DEEP_RODS, RODS } from './lattice';
 import { NODES, perturbation, solveShape, type ShapeSolution } from './nodal';
-import { operationalMargin, rodAbsorption, rodTravel } from './rods';
+import { operationalMargin, rodAbsorberOnly, rodAbsorption, rodTravel } from './rods';
 
 /** Re-solve the shape at least this often (simulated seconds), or when reactivity moves this far (Δk/k). */
 const SHAPE_INTERVAL = 0.5;
@@ -76,11 +79,18 @@ export interface CoreState {
   poisonClock: number;
   /** Reactivity seen by the kinetics, Δk/k. */
   rho: number;
+  /**
+   * Constant calibration bias (Δk/k) that makes a starting state exactly
+   * critical (or exactly at its subcritical margin): the few pcm a starting
+   * state's rod-search leaves over.
+   */
+  rhoBias: number;
   /** Smoothed reactor period, s (positive = rising; Infinity when steady). */
   period: number;
-  /** Coolant boundary (R1): loop (drum) water temperature, °C, and flow fraction. */
-  loopTemp: number;
-  flowFrac: number;
+  /** Coolant boundary from the two circulation loops (set by the plant before each step). */
+  bc: ChannelBC;
+  /** Per half (loop 1, loop 2), from the last step: heat to the coolant (MW), outlet steam quality and mean channel void. */
+  out: { heat: [number, number]; quality: [number, number]; void: [number, number] };
   /** Summaries refreshed with each shape solve. */
   derived: Derived;
 }
@@ -157,12 +167,28 @@ function nodeHeat(c: CoreState, out: Float64Array): void {
   for (let i = 0; i < NODES; i++) out[i] = thermal * c.shape.power[i]! * NODE_RATED_MW;
 }
 
+/** Node heat to the coolant, MW, from the fuel-to-coolant temperature difference (so fuel heat storage delays it). */
+function heatFromFuel(c: CoreState, out: Float64Array): void {
+  for (let i = 0; i < NODES; i++) out[i] = Math.max(0, (c.fuel[i]! - c.coolant[i]!) / FUEL_DT_RATED) * NODE_RATED_MW;
+}
+
+/** Sum node heat and void by half of the core. */
+function halves(c: CoreState, heatMW: Float64Array): void {
+  c.out.heat = [0, 0];
+  c.out.void = [0, 0];
+  for (let i = 0; i < NODES; i++) {
+    const h = zoneHalf(i % ZONES);
+    c.out.heat[h] += heatMW[i]!;
+    c.out.void[h] += c.void[i]! / (NODES / 2);
+  }
+}
+
 /** Thermal power as a fraction of rated (fission less the delayed share, plus decay heat). */
 export const thermalPower = (c: CoreState) => c.kinetics.n * (1 - DECAY_HEAT_FRACTION) + totalDecayHeat(c.decay);
 
 export interface RodCommand {
   /** Rods driven by the operator or regulator, and the direction (+1 in, −1 out). */
-  drive: { rods: readonly number[]; dir: number }[];
+  drive: { rods: readonly number[]; dir: number; /** Fraction of the drive speed (default 1). */ speed?: number }[];
   /** AZ-5: every rod inserts at the scram speed. */
   scram: boolean;
 }
@@ -185,7 +211,7 @@ export function stepRods(c: CoreState, cmd: RodCommand, dt: number): void {
     for (const i of d.rods) {
       const r = RODS[i]!;
       const max = rodTravel(r.kind);
-      const next = Math.min(max, Math.max(0, c.rods.pos[i]! + d.dir * ROD_DRIVE_SPEED * dt));
+      const next = Math.min(max, Math.max(0, c.rods.pos[i]! + d.dir * (d.speed ?? 1) * ROD_DRIVE_SPEED * dt));
       if (next !== c.rods.pos[i]) {
         c.rods.pos[i] = next;
         c.rods.motion[i] = d.dir;
@@ -205,7 +231,7 @@ export function stepCore(c: CoreState, dt: number): void {
     drho = 0;
     c.derived = derive(c);
   }
-  c.rho = 1 - c.shape.lambda + drho;
+  c.rho = 1 - c.shape.lambda + drho + c.rhoBias;
 
   // Power amplitude and period.
   const n0 = c.kinetics.n;
@@ -217,7 +243,7 @@ export function stepCore(c: CoreState, dt: number): void {
   c.period = Math.abs(w) < 1e-5 ? Infinity : 1 / w;
 
   // Node temperatures and void.
-  nodeHeat(c, heat);
+  heatFromFuel(c, heat);
   const fF = 1 - Math.exp(-dt / FUEL_TAU);
   const fG = 1 - Math.exp(-dt / GRAPHITE_TAU);
   const rel = thermalPower(c);
@@ -226,8 +252,9 @@ export function stepCore(c: CoreState, dt: number): void {
     c.fuel[i] = c.fuel[i]! + (c.coolant[i]! + q * FUEL_DT_RATED - c.fuel[i]!) * fF;
     c.graphite[i] = c.graphite[i]! + (c.coolant[i]! + q * GRAPHITE_DT_RATED - c.graphite[i]!) * fG;
   }
-  channelBalance(heat, inletEnthalpy(rel * RATED_THERMAL_MW, c.loopTemp, c.flowFrac), c.flowFrac, tEq, vEq);
+  channelBalance(heat, c.bc, tEq, vEq, c.out.quality);
   relaxCoolant(c.coolant, c.void, tEq, vEq, dt);
+  halves(c, heat);
 
   // Poisons (per node, local fission rate).
   c.poisonClock += dt;
@@ -274,7 +301,51 @@ export function reactivityBreakdown(c: CoreState): ReactivityBreakdown {
   return out;
 }
 
-export const orm = (c: CoreState) => operationalMargin(c.rods.pos, c.design, Float64Array.from(c.shape.phi));
+const absOnly = new Float64Array(NODES);
+const saOut = new Float64Array(NODES);
+
+/** Reactivity worth (Δλ) of every rod absorber in the core: an extra shape solve with the absorbers removed. */
+function rodsWorth(c: CoreState, sol: ShapeSolution): number {
+  rodAbsorberOnly(c.rods.pos, c.design, absOnly);
+  for (let i = 0; i < NODES; i++) saOut[i] = sol.sa[i]! - absOnly[i]!;
+  return sol.lambda - solveShape(saOut, sol.nf, sol, 1e-7, 60).lambda;
+}
+
+/** Worth of one typical fully inserted manual rod in the reference full-power core (Δλ), per design. */
+const unitRodCache: Partial<Record<CoreDesign, number>> = {};
+function unitRodWorth(design: CoreDesign): number {
+  const cached = unitRodCache[design];
+  if (cached !== undefined) return cached;
+  const kinf = baseKinf(design);
+  const cond: Conditions = { power: 1, pressure: CHANNEL_PRESSURE, poisons: 'equilibrium' };
+  const c = emptyCore(design, referencePattern(design)(CALIBRATION_X[design]), cond);
+  equilibrate(c, kinf, cond, 25);
+  // Average over a few shallow manual rods spread around the core.
+  const sample = RODS.filter((r) => r.kind === 'RR' && !REFERENCE_DEEP_RODS.has(r.i)).filter((_, k) => k % 12 === 0);
+  let sum = 0;
+  for (const r of sample) {
+    const d0 = c.rods.pos[r.i]!;
+    c.rods.pos[r.i] = 0;
+    crossSections(c, kinf, xs);
+    const out = solveShape(xs.sa, xs.nf, c.shape, 1e-9).lambda;
+    c.rods.pos[r.i] = 7;
+    crossSections(c, kinf, xs);
+    sum += solveShape(xs.sa, xs.nf, c.shape, 1e-9).lambda - out;
+    c.rods.pos[r.i] = d0;
+  }
+  const w = sum / sample.length;
+  unitRodCache[design] = w;
+  return w;
+}
+
+/**
+ * Operational reactivity margin: the worth of all inserted rod absorbers,
+ * in units of one typical fully inserted manual rod (equivalent rods).
+ * Unlike a first-order estimate it never falls when rods go in.
+ */
+export const orm = (c: CoreState) => Math.max(0, rodsWorth(c, c.shape) / unitRodWorth(c.design));
+/** First-order (importance-weighted) estimate, kept for comparison. */
+export const ormFirstOrder = (c: CoreState) => operationalMargin(c.rods.pos, c.design, Float64Array.from(c.shape.phi));
 
 /** Axial power shape (16 values, bottom first, average 1) and the axial offset (top − bottom)/(top + bottom), %. */
 export function axialShape(c: CoreState): { shape: number[]; offset: number } {
@@ -367,34 +438,50 @@ export const referencePattern =
 /** Insertion variable of the reference 100 % state (0: only the reference deep rods are in). */
 const CALIBRATION_X: Record<CoreDesign, number> = { '1986': 0, upgrade: 0 };
 
-interface Conditions {
+export interface Conditions {
   /** Fission power fraction for temperatures and poisons. */
   power: number;
-  /** Loop water temperature, °C (saturated when the plant is at power). */
-  loopTemp: number;
+  /** Drum pressure, MPa (the loops are saturated at the drums). */
+  pressure: number;
   /** Poisons: equilibrium at `power`, or long after shutdown. */
   poisons: 'equilibrium' | 'shutdown';
+  /** Loop flow per half, kg/s (default rated). */
+  flow?: number;
+  /** Other heat into each half's loop, MW (pump heat less cooldown), for the steady feedwater balance. */
+  extraMW?: number;
+}
+
+/** Steady boundary conditions for a core whose halves each carry `heat` MW. */
+function steadyBC(cond: Conditions, heat: [number, number]): ChannelBC {
+  const flow = cond.flow ?? HALF_RATED_FLOW;
+  return {
+    p: [cond.pressure, cond.pressure],
+    flow: [flow, flow],
+    hIn: [steadyInlet(cond.pressure, heat[0] + (cond.extraMW ?? 0), flow), steadyInlet(cond.pressure, heat[1] + (cond.extraMW ?? 0), flow)],
+  };
 }
 
 function emptyCore(design: CoreDesign, pos: number[], cond: Conditions): CoreState {
   const fill = (v: number) => new Array<number>(NODES).fill(v);
+  const t = satP(cond.pressure).t;
   return {
     design,
     kinetics: kineticsEquilibrium(Math.max(cond.power, 1e-12)),
     decay: cond.power > 0.001 ? equilibriumDecayHeat(cond.power) : decayHeatAfterShutdown(1, 3 * 86400),
     rods: { pos: [...pos], motion: new Array<number>(RODS.length).fill(0) },
-    fuel: fill(cond.loopTemp),
-    graphite: fill(cond.loopTemp),
-    coolant: fill(cond.loopTemp),
+    fuel: fill(t),
+    graphite: fill(t),
+    coolant: fill(t),
     void: fill(0),
     poisons: Array.from({ length: NODES }, () => (cond.poisons === 'equilibrium' ? equilibriumPoisons(cond.power) : shutdownPoisons())),
     shape: { phi: fill(1), power: fill(1), lambda: 1, sa: fill(1), nf: fill(1) },
     shapeClock: 0,
     poisonClock: 0,
     rho: 0,
+    rhoBias: 0,
     period: Infinity,
-    loopTemp: cond.loopTemp,
-    flowFrac: 1,
+    bc: steadyBC(cond, [0, 0]),
+    out: { heat: [0, 0], quality: [0, 0], void: [0, 0] },
     derived: { orm: 0, axial: [], ao: 0, zones: [], tilt: 0 },
   };
 }
@@ -423,16 +510,24 @@ function symmetrise(c: CoreState): void {
 /** Bring temperatures, void, poisons and the shape to equilibrium for the core's rods (fixed power). */
 function equilibrate(c: CoreState, kinf: number, cond: Conditions, iterations = 40, relax = 0.7): void {
   let prev: number[] | undefined;
-  for (let it = 0; it < iterations; it++) {
+  // Relaxed passes until the shape settles, then a few full passes so temperatures and poisons match it exactly.
+  let finals = 0;
+  for (let it = 0; it < iterations + 4; it++) {
+    const full = it >= iterations || finals > 0;
     crossSections(c, kinf, xs);
     c.shape = solveShape(xs.sa, xs.nf, it ? c.shape : undefined, 1e-9);
     // Converged when the shape stops moving.
-    if (prev && c.shape.power.every((p, i) => Math.abs(p - prev![i]!) < 1e-6)) break;
+    if (prev && c.shape.power.every((p, i) => Math.abs(p - prev![i]!) < 1e-7)) {
+      if (finals >= 3) break;
+      finals++;
+    }
     prev = [...c.shape.power];
     nodeHeat(c, heat);
     const rel = thermalPower(c);
-    channelBalance(heat, inletEnthalpy(rel * RATED_THERMAL_MW, cond.loopTemp, c.flowFrac), c.flowFrac, tEq, vEq);
-    const w = it === 0 ? 1 : relax;
+    halves(c, heat);
+    c.bc = steadyBC(cond, c.out.heat);
+    channelBalance(heat, c.bc, tEq, vEq, c.out.quality);
+    const w = it === 0 || full ? 1 : relax;
     for (let i = 0; i < NODES; i++) {
       c.coolant[i] = c.coolant[i]! + (tEq[i]! - c.coolant[i]!) * w;
       c.void[i] = c.void[i]! + (vEq[i]! - c.void[i]!) * w;
@@ -469,7 +564,7 @@ function bisect(f: (x: number) => number, lo: number, hi: number, iters = 40): n
 export function baseKinf(design: CoreDesign): number {
   const cached = kinfCache[design];
   if (cached !== undefined) return cached;
-  const cond: Conditions = { power: 1, loopTemp: SATURATION_TEMP, poisons: 'equilibrium' };
+  const cond: Conditions = { power: 1, pressure: CHANNEL_PRESSURE, poisons: 'equilibrium' };
   const pos = referencePattern(design)(CALIBRATION_X[design]);
   // λ falls as k∞ rises: find k∞ with λ = 1.
   const kinf = bisect(
@@ -501,18 +596,21 @@ export function buildCore(design: CoreDesign, cond: Conditions, targetRho: numbe
   // ρ falls as more manual rods go in: find where ρ − target crosses zero.
   const rr = fixedRR ?? bisect((d) => -(1 - make(d).shape.lambda - targetRho), 0, INSERTION_PAIRS.length, 30);
   const c = make(rr);
-  c.rho = 1 - c.shape.lambda;
+  // Absorb what the rod search leaves over, so the start is exactly at its target
+  // (a fixed rod pattern has no target: the core is wherever its rods put it).
+  c.rhoBias = fixedRR === undefined ? targetRho - (1 - c.shape.lambda) : 0;
+  c.rho = 1 - c.shape.lambda + c.rhoBias;
   if (cond.power > 0.001) c.kinetics = kineticsEquilibrium(cond.power);
   else {
     // Source-driven: n = S·Λ / (−ρ).
     const n = (NEUTRON_SOURCE * LAMBDA_PROMPT) / Math.max(1e-5, -c.rho);
     c.kinetics = kineticsEquilibrium(n);
   }
-  if (cond.power > 0.001) {
-    // Remove the bisection residual so a critical start is exactly steady.
-    c.shape = { ...c.shape, lambda: 1 };
-    c.rho = 0;
-  }
+  // Final steady coolant boundary and per-half summaries.
+  nodeHeat(c, heat);
+  halves(c, heat);
+  c.bc = steadyBC(cond, c.out.heat);
+  channelBalance(heat, c.bc, tEq, vEq, c.out.quality);
   c.derived = derive(c);
   return c;
 }

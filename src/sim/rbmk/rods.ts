@@ -36,40 +36,83 @@ const overlap = (a: number, b: number, c: number, d: number) => Math.max(0, Math
  */
 export function rodProfile(kind: string, depth: number, design: CoreDesign, abs: Float64Array, water: Float64Array): void {
   const H = CORE_HEIGHT;
-  abs.fill(0);
-  water.fill(0);
-  const segAbs: [number, number][] = [];
-  const segWater: [number, number][] = [];
+  // Segments as depths from the top: absorber [a0, a1], water [w0, w1], [w2, w3], [w4, w5].
+  let a0: number;
+  let a1: number;
+  const w0 = 0;
+  let w1 = 0;
+  let w2 = 0;
+  let w3 = 0;
+  let w4 = 0;
+  let w5 = 0;
   if (kind === 'USP') {
     const u = Math.max(0, Math.min(USP_LENGTH, depth));
-    segAbs.push([H - u, H]);
-    segWater.push([0, H - u]);
+    a0 = H - u;
+    a1 = H;
+    w1 = H - u;
   } else {
     const d = Math.max(0, Math.min(H, depth));
     const p = DESIGNS[design];
     const absTop = d - ABSORBER_LENGTH;
-    segAbs.push([Math.max(0, absTop), d]);
-    if (absTop > 0) segWater.push([0, absTop]);
-    const dispTop = d + p.displacerGap;
-    const dispBot = dispTop + p.displacerLength;
-    segWater.push([d, dispTop]);
-    segWater.push([dispBot, H]);
+    a0 = Math.max(0, absTop);
+    a1 = d;
+    if (absTop > 0) w1 = absTop;
+    w2 = d;
+    w3 = d + p.displacerGap;
+    w4 = w3 + p.displacerLength;
+    w5 = H;
   }
   for (let k = 0; k < AXIAL_NODES; k++) {
     // Node k spans depths [H − (k+1)·dz, H − k·dz].
     const top = H - (k + 1) * DZ;
     const bot = H - k * DZ;
-    let a = 0;
-    let w = 0;
-    for (const [s, e] of segAbs) a += overlap(s, e, top, bot);
-    for (const [s, e] of segWater) w += overlap(s, e, top, bot);
-    abs[k] = a / DZ;
-    water[k] = w / DZ;
+    abs[k] = overlap(a0, a1, top, bot) / DZ;
+    water[k] = (overlap(w0, w1, top, bot) + overlap(w2, w3, top, bot) + overlap(w4, w5, top, bot)) / DZ;
   }
 }
 
 const absScratch = new Float64Array(AXIAL_NODES);
 const waterScratch = new Float64Array(AXIAL_NODES);
+
+/** Per-rod profile cache: recomputed only for rods that have moved (or a design change). */
+const cache = {
+  pos: new Float64Array(RODS.length).fill(NaN),
+  design: '' as string,
+  abs: new Float64Array(RODS.length * AXIAL_NODES),
+  water: new Float64Array(RODS.length * AXIAL_NODES),
+};
+function profiles(pos: readonly number[], design: CoreDesign): void {
+  if (cache.design !== design) {
+    cache.pos.fill(NaN);
+    cache.design = design;
+  }
+  for (const r of RODS) {
+    const d = pos[r.i]!;
+    if (d === cache.pos[r.i]) continue;
+    rodProfile(r.kind, d, design, absScratch, waterScratch);
+    cache.abs.set(absScratch, r.i * AXIAL_NODES);
+    cache.water.set(waterScratch, r.i * AXIAL_NODES);
+    cache.pos[r.i] = d;
+  }
+}
+/** Zones each rod covers, flattened: entries [ZS[i], ZS[i+1]) of ZZ (zone) and ZW (weight). */
+const ZS = new Int32Array(RODS.length + 1);
+const ZZ: number[] = [];
+const ZW: number[] = [];
+RODS.forEach((r, i) => {
+  ZS[i] = ZZ.length;
+  for (const [z, w] of rodZones(r.i)) {
+    ZZ.push(z);
+    ZW.push(w);
+  }
+});
+ZS[RODS.length] = ZZ.length;
+/** Absorption per unit absorber and water for each rod-zone entry. */
+const ZABS = ZZ.map((z, e) => {
+  const r = RODS.find((q) => e >= ZS[q.i]! && e < ZS[q.i + 1]!)!;
+  return (r.kind === 'USP' ? USP_ABSORBER_SIGMA : ROD_ABSORBER_SIGMA) * share(z) * ZW[e]!;
+});
+const ZWAT = ZZ.map((z, e) => ROD_WATER_SIGMA * share(z) * ZW[e]!);
 
 /**
  * Σa added by all rods in every node (index k·ZONES + z), and the absorber
@@ -77,39 +120,66 @@ const waterScratch = new Float64Array(AXIAL_NODES);
  */
 export function rodAbsorption(pos: readonly number[], design: CoreDesign, out: Float64Array): void {
   out.fill(0);
-  for (const r of RODS) {
-    rodProfile(r.kind, pos[r.i]!, design, absScratch, waterScratch);
-    for (const [zone, w] of rodZones(r.i)) {
-      const sAbs = (r.kind === 'USP' ? USP_ABSORBER_SIGMA : ROD_ABSORBER_SIGMA) * share(zone) * w;
-      const sWater = ROD_WATER_SIGMA * share(zone) * w;
-      for (let k = 0; k < AXIAL_NODES; k++) out[k * ZONES + zone]! += absScratch[k]! * sAbs + waterScratch[k]! * sWater;
+  profiles(pos, design);
+  const n = RODS.length;
+  for (let i = 0; i < n; i++) {
+    const base = i * AXIAL_NODES;
+    for (let e = ZS[i]!; e < ZS[i + 1]!; e++) {
+      const zone = ZZ[e]!;
+      const sAbs = ZABS[e]!;
+      const sWater = ZWAT[e]!;
+      for (let k = 0; k < AXIAL_NODES; k++) out[k * ZONES + zone]! += cache.abs[base + k]! * sAbs + cache.water[base + k]! * sWater;
+    }
+  }
+}
+
+/** Σa added by the rods' absorbers alone (no water columns), per node. */
+export function rodAbsorberOnly(pos: readonly number[], design: CoreDesign, out: Float64Array): void {
+  out.fill(0);
+  profiles(pos, design);
+  const n = RODS.length;
+  for (let i = 0; i < n; i++) {
+    const base = i * AXIAL_NODES;
+    for (let e = ZS[i]!; e < ZS[i + 1]!; e++) {
+      const zone = ZZ[e]!;
+      const sAbs = ZABS[e]!;
+      for (let k = 0; k < AXIAL_NODES; k++) out[k * ZONES + zone]! += cache.abs[base + k]! * sAbs;
     }
   }
 }
 
 /**
- * Operational reactivity margin: the inserted absorber expressed as an
+ * First-order estimate of the operational reactivity margin: the inserted absorber expressed as an
  * equivalent number of fully inserted manual rods, weighted by the neutron
  * importance (φ²) where each absorber sits. `phi` is the node flux.
  */
 export function operationalMargin(pos: readonly number[], design: CoreDesign, phi: Float64Array): number {
-  // Importance of each node, and the average importance of a fully inserted rod.
-  const imp = new Float64Array(phi.length);
+  // Importance (φ²) of every node, and of each rod position per axial node.
   for (let i = 0; i < phi.length; i++) imp[i] = phi[i]! * phi[i]!;
-  const zoneImp = new Float64Array(ZONES);
-  for (let k = 0; k < AXIAL_NODES; k++) for (let z = 0; z < ZONES; z++) zoneImp[z]! += imp[k * ZONES + z]!;
-  const rodImp = (i: number, k?: number) => rodZones(i).reduce((a, [z, w]) => a + w * (k === undefined ? zoneImp[z]! : imp[k * ZONES + z]!), 0);
   let avg = 0;
-  for (const r of RODS) avg += rodImp(r.i);
+  const n = RODS.length;
+  for (let i = 0; i < n; i++) {
+    let total = 0;
+    for (let k = 0; k < AXIAL_NODES; k++) {
+      let v = 0;
+      for (let e = ZS[i]!; e < ZS[i + 1]!; e++) v += ZW[e]! * imp[k * ZONES + ZZ[e]!]!;
+      rodImp[i * AXIAL_NODES + k] = v;
+      total += v;
+    }
+    avg += total;
+  }
   avg /= RODS.length;
   if (!(avg > 0)) return 0;
   let orm = 0;
+  profiles(pos, design);
   for (const r of RODS) {
-    rodProfile(r.kind, pos[r.i]!, design, absScratch, waterScratch);
     let w = 0;
-    for (let k = 0; k < AXIAL_NODES; k++) w += absScratch[k]! * rodImp(r.i, k);
+    for (let k = 0; k < AXIAL_NODES; k++) w += cache.abs[r.i * AXIAL_NODES + k]! * rodImp[r.i * AXIAL_NODES + k]!;
     const strength = r.kind === 'USP' ? USP_ABSORBER_SIGMA / ROD_ABSORBER_SIGMA : 1;
     orm += (w / avg) * strength;
   }
   return orm;
 }
+
+const imp = new Float64Array(AXIAL_NODES * ZONES);
+const rodImp = new Float64Array(RODS.length * AXIAL_NODES);

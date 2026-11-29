@@ -3,6 +3,7 @@ import type { GameDefs } from '../game/types';
 import { plantInit } from './init';
 import { readPlant } from './read';
 import type { Unit2State } from './state';
+import { generatorOutput } from './steam';
 
 const TYPICAL_DAY: [number, number, number][] = [
   [0, 0.98, 45],
@@ -36,6 +37,6 @@ export const GAME: GameDefs<Unit2State> = {
     emergencyLabel: 'ECCS',
     randomFaults: [],
     faultMeanInterval: 6 * 3600,
-    plant: { mwe: () => 0, emergency: () => false, violations: () => [] },
+    plant: { mwe: (s) => generatorOutput(s.steam), emergency: () => false, violations: () => [] },
   },
 };

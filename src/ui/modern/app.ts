@@ -526,6 +526,7 @@ export function mountApp(root: HTMLElement, client: SimClient, meta: ModelMeta, 
       }
       return;
     }
+    const plantKey = (PLANT_UI.keys ?? []).find((k) => k.key === key && (!k.tap || ctx.inputs.has(k.tap)) && (!k.cycle || ctx.inputs.has(k.cycle)));
     const nudgeKey = PLANT_UI.nudges.find((n) => (n.down.includes(key) || n.up.includes(key)) && ctx.inputs.has(n.input));
     if (e.repeat && !nudgeKey && !['[', ']'].includes(key)) return;
     if (e.key === ' ' && !(t instanceof HTMLButtonElement)) {
@@ -548,7 +549,15 @@ export function mountApp(root: HTMLElement, client: SimClient, meta: ModelMeta, 
     else if (key === 'h') setAdvisor(!advisorOn);
     else if (key === 't') themeBtn.click();
     else if (e.key === '?') help.toggle(true);
-    else {
+    else if (plantKey) {
+      if (plantKey.tap) tap(plantKey.tap);
+      if (plantKey.command) void client.command(plantKey.command);
+      if (plantKey.cycle) {
+        const opts = ctx.inputs.get(plantKey.cycle)?.options ?? [];
+        const i = opts.findIndex((o) => o.value === Number(frame.inputs[plantKey.cycle!]));
+        if (opts.length) client.setInput(plantKey.cycle, opts[(i + 1) % opts.length]!.value);
+      }
+    } else {
       const target = [...mounted.values()].find((m) => m.screen.key === e.key);
       if (target) show(target.screen.id);
     }

@@ -164,7 +164,7 @@ export const RR_GROUPS = 8;
  * into the opposite zone so the pattern stays symmetric under a half turn).
  * They provide most of the operational reactivity margin at power.
  */
-function referenceDeepRods(fraction = 0.2): Set<number> {
+function referenceDeepRods(fraction = 0.1): Set<number> {
   const deep = new Set<number>();
   const byPos = new Map(RODS.map((r) => [`${Math.round(r.x * 100)},${Math.round(r.y * 100)}`, r]));
   const mirror = (r: RodDef) => byPos.get(`${Math.round(-r.x * 100)},${Math.round(-r.y * 100)}`)!;
