@@ -9,7 +9,7 @@ The aim is the same fidelity as the PWR: simplified where realism would only add
 - the operational reactivity margin (ORM);
 - the positive scram effect of the original rod design.
 
-This is a plan only. Nothing is built yet. The open questions are settled (section 9); a few smaller defaults are listed there too.
+**Progress:** R0 and R1 are complete (section 7 notes what R1 changed in this plan). The open questions are settled (section 9); a few smaller defaults are listed there too.
 
 **Controls are deliberately different from the PWR.** There is no boron: reactivity is controlled only by rods (and xenon). The operator selects and drives individual control rods from a rod selection panel that shows every rod as a lamp in its place in the core lattice, watches a radial power map as well as an axial one, and gets the operational reactivity margin from a plant computer with a delay. Section 3.1 has the details.
 
@@ -73,26 +73,27 @@ The RBMK core is large (about 11.8 m across and 7 m tall) and loosely coupled. A
 
 Full 3D neutronics would be far beyond "manageable", so the proposal is an **improved quasi-static method**:
 - **Amplitude:** the PWR's point kinetics (6 delayed groups, implicit Euler, 5 ms substeps, external source), unchanged.
-- **Shape:** one-group coarse-mesh diffusion on **12 radial zones × 16 axial nodes** (192 nodes, about 44 cm tall each), solved as an eigenvalue problem by power iteration every 0.5 s of simulated time (well under a millisecond).
-  - **Radial zones:** a 4 × 4 grid over the core with the four corners removed, giving 12 zones. They match the 12 local automatic regulator (LAR) zones, and the left and right columns map onto the two circulation halves, so a pump trip on one side tilts power the way it should.
-  - **Coupling** between neighbouring zones and nodes uses the zone sizes and a diffusion length tuned so that the core is loosely coupled (xenon tilts can grow), as the real core is.
+- **Shape:** one-group coarse-mesh diffusion on **12 radial zones × 16 axial nodes** (192 nodes, about 44 cm tall each), solved every 0.5 s of simulated time, or sooner when reactivity has moved by 100 pcm. Nodes are numbered axial-major, so the matrix is banded and the shifted (Wielandt) eigenvalue problem is solved directly with a banded Cholesky factorisation: about 0.5 ms per solve.
+  - **Radial zones (as built):** an inner ring of 4 quadrants (radius R/√3) and an outer ring of 8 sectors, all of equal area. They match the 12 local automatic regulator (LAR) zones, and the left and right halves map onto the two circulation loops. (The plan's 4 × 4 grid with the corners removed would have left zones partly outside the core circle.)
+  - **Coupling** between neighbouring zones and nodes is D × interface area ÷ centroid distance, with M² = 0.05 m². The first azimuthal harmonic sits only a few tenths of a percent below the fundamental, so the core is loosely coupled: small differences between zones grow into tilts, which is why the RBMK needs local regulators.
+  - **Between solves**, reactivity follows first-order perturbation theory using the last flux (the operator is symmetric, so the flux is its own adjoint).
   - Each node's cross sections depend on:
   - **rod insertion in that node:** absorber, graphite displacer, water column or empty channel;
   - **void fraction**, **fuel temperature** and **graphite temperature** in that node;
   - **xenon and samarium** in that node.
 - **Coupling:** the reactivity seen by point kinetics is the change in the shape eigenvalue, so reactivity and power distribution stay consistent. Node power = amplitude × shape.
-- **Rods in the model:** each of the 211 rods has a lattice position and belongs to one zone. A node's absorber density is the sum, over the rods in its zone, of how much of each rod's absorber, displacer and water column lies in that node. Moving one rod therefore changes the power in its own zone most and its neighbours less, and an unbalanced rod pattern produces a radial tilt.
+- **Rods in the model:** each of the 211 rods has a lattice position and belongs to one zone. A node's absorber density is the sum, over the rods in its zone, of how much of each rod's absorber, displacer and water column lies in that node, each rod covering its zone's area divided by the zone's rod count. Moving one rod therefore changes the power in its own zone most and its neighbours less, and an unbalanced rod pattern produces a radial tilt. The lattice is symmetric under a half turn; the one rod at the centre is shared by the four inner zones.
 - **Hot channel:** each zone has an average channel and a hot channel (peaking from the zone's power shape) for thermal limits.
 
 ### 2.2 Reactivity effects and their sizes (1986 design / upgrade)
 
 | Effect | Behaviour | Notes |
 |---|---|---|
-| Void | Strongly positive: about +4 to +5 β for full voiding in the 1986 core, about +0.7 β after the upgrade | Dominant at low flow and high steam quality. The plant-specific number the game is tuned around |
+| Void | Strongly positive: up to about +5.6 β for full voiding in the 1986 core, about +1 β after the upgrade, where no rod absorber is present; absorber in a node weakens it (so a low ORM makes the 1986 void effect largest) | Dominant at low flow and near-saturated inlet. The plant-specific number the game is tuned around |
 | Doppler | Negative, ∝ √T fuel | Fast; the main stabilising effect |
-| Graphite temperature | Positive and slow (hours) | Graphite runs at about 500–700 °C at power |
+| Graphite temperature | Positive and slow (about +1.5 pcm/K, time constant about 1.3 h) | Graphite runs at about 550 °C on average at power. A larger coefficient made the equilibrium core statically unstable in this coarse model |
 | Coolant temperature | Small | Below saturation only |
-| Power coefficient | Sum of the above at equilibrium: negative at high power, near zero or positive below about 20–30 % | Emerges from the model and is tested, not set directly |
+| Power coefficient | Fast (Doppler, void, coolant): 1986 core positive from about 8 % to 80 % power (peak about +4 pcm per % power) and negative at full power; upgraded core negative everywhere (−4 to −10 pcm per %) | Emerges from the model and is tested. The channel inlet is drum water mixed with feedwater, so inlet subcooling grows with power (about 14 K at 100 %, under 1 K at 5 %): at low power the channels boil almost from the bottom, which is what makes the 1986 low-power coefficient positive |
 | Xenon | Per axial node; the xenon pit after a reduction lasts about a day | Restarts and power increases can be impossible without enough ORM |
 | Samarium | As in the PWR | |
 
@@ -367,6 +368,13 @@ Vitest, as in the PWR, plus RBMK-specific tests:
 | R9 | Balance and polish | Tuning both design variants, performance, documentation and operator guide |
 
 Each milestone ends with something runnable, as with the PWR.
+
+**What R1 changed in this plan:**
+- The radial zones are an inner ring of 4 and an outer ring of 8 (section 2.1), and the shape solver is a direct banded solve rather than power iteration.
+- Until R2, the coolant is an algebraic boundary model: a heat balance along each zone's channel at fixed full flow, with drum-mixing inlet subcooling and a 1 s lag on void.
+- Rod drive in R1 is by group (8 manual sectors, all manual rods, USP, AR, LAR, AZ for re-cocking) with hold-to-move buttons; the rod selection panel arrives in R4/R5.
+- AZ-5 already trips on excess power (110 %) and short period (10 s); R4 adds the rest.
+- Starting states are built in the balanced state the local regulators would hold (the solver averages each node with its opposite), with extra manual rods fully inserted in mirror pairs rather than every rod pushed a little deeper, which keeps the axial shape balanced at any power.
 
 ---
 
