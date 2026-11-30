@@ -9,7 +9,7 @@ import { BRUA_AUTO, BRUA_MODE_OPTIONS, BRUK_AUTO, BRUK_MODE_OPTIONS, PRESS_MODE_
 const MCPS = 2 * MCP_PER_HALF;
 
 export const INPUTS: InputDef[] = [
-  { id: 'ROD.GROUP', label: 'Rods to drive', group: 'Reactor', kind: 'select', options: ROD_GROUPS.map(({ value, label }) => ({ value, label })), default: GROUP_ALL_MANUAL },
+  { id: 'ROD.GROUP', label: 'Rods to drive', group: 'Reactor', kind: 'select', options: ROD_GROUPS.map(({ value, label, short }) => ({ value, label, short })), default: GROUP_ALL_MANUAL },
   { id: 'ROD.OUT', label: 'Withdraw', group: 'Reactor', kind: 'button', default: false },
   { id: 'ROD.IN', label: 'Insert', group: 'Reactor', kind: 'button', default: false },
   { id: 'REG.MODE', label: 'Power regulator', group: 'Reactor', kind: 'select', options: REG_MODE_OPTIONS, default: REG_OFF },

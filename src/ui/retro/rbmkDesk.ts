@@ -242,3 +242,99 @@ export function zonePowerPanel(ctx: UiContext): Rendered {
     },
   };
 }
+
+/** Engraved black label plate. */
+const plate = (text: string) => h('div', { className: 'rw-plate' }, text);
+
+// ---------------------------------------------------------------- Selected rods
+
+/** Four rod-selection registers (rod number and position windows) and a pushbutton to clear them. */
+export function selectedRodsPanel(ctx: UiContext): Rendered {
+  const rods = rodsOf(ctx);
+  const slots = [0, 1, 2, 3].map((k) => {
+    const name = h('div', { className: 'rw-window rw-sel-name' });
+    const pos = h('div', { className: 'rw-window rw-sel-pos' });
+    const lamp = h('div', { className: 'rw-lamp-lens mini amber-lens' });
+    const el = h('div', { className: 'rw-sel-slot' }, h('div', { className: 'rw-sel-num' }, String(k + 1)), lamp, name, pos);
+    return { name, pos, lamp, el };
+  });
+  const cap = h('span', { className: 'rw-cap' });
+  const clear = h('button', { type: 'button', className: 'rw-push normal', ariaLabel: 'Clear selection' }, cap);
+  clear.onclick = () => void ctx.client.command('rods.clear');
+  const el = h(
+    'div',
+    { className: 'rw-selrods rw-wide' },
+    plate('Selected rods'),
+    h('div', { className: 'rw-sel-grid' }, ...slots.map((s) => s.el)),
+    h('div', { className: 'rw-button rw-sel-clear' }, plate('Clear selection'), clear),
+  );
+  let last = '';
+  return {
+    el,
+    update() {
+      const sel = json<number[]>(ctx, 'ROD.SELECTED', []);
+      const pos = json<number[]>(ctx, 'ROD.POS', []);
+      const key = sel.map((i) => `${i}:${(pos[i] ?? 0).toFixed(2)}`).join(',');
+      if (key === last) return;
+      last = key;
+      slots.forEach((s, k) => {
+        const i = sel[k];
+        const r = i === undefined ? undefined : rods[i];
+        s.name.textContent = r ? `${r.kind} ${r.label}` : '- - -';
+        s.pos.textContent = i === undefined ? '-.--' : `${(pos[i] ?? 0).toFixed(2)}`;
+        s.lamp.classList.toggle('on', i !== undefined);
+      });
+      el.classList.toggle('empty', !sel.length);
+    },
+  };
+}
+
+// ---------------------------------------------------------------- Axial power meters
+
+/** Sixteen horizontal edgewise meters, one per axial level, on one face: the axial power shape. */
+export function axialMeters(ctx: UiContext): Rendered {
+  const N = 16;
+  const W = 300;
+  const ROW = 13;
+  const top = 26;
+  const H = top + N * ROW + 8;
+  const x0 = 46;
+  const x1 = W - 14;
+  const MAX = 2;
+  const x = (v: number) => x0 + (Math.max(0, Math.min(MAX, v)) / MAX) * (x1 - x0);
+  const face = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'rw-axial-svg', role: 'img', 'aria-label': 'Axial power shape' });
+  face.append(svg('rect', { x: 2, y: 2, width: W - 4, height: H - 4, rx: 4, class: 'rw-face' }));
+  for (let v = 0; v <= MAX + 1e-9; v += 0.25) {
+    const major = Math.abs(v * 2 - Math.round(v * 2)) < 1e-9;
+    face.append(svg('line', { x1: x(v), x2: x(v), y1: top - (major ? 10 : 6), y2: top - 2, class: major ? 'rw-tick major' : 'rw-tick' }));
+    if (major) face.append(svg('text', { x: x(v), y: top - 13, class: 'rw-tick-label', 'text-anchor': 'middle' }, v.toFixed(1)));
+  }
+  face.append(svg('line', { x1: x(1), x2: x(1), y1: top, y2: top + N * ROW, class: 'rw-axial-avg' }));
+  face.append(svg('rect', { x: x(1.6), y: top, width: x(MAX) - x(1.6), height: N * ROW, class: 'rw-zone alarm-band faint' }));
+  const pointers = Array.from({ length: N }, (_, k) => {
+    // Level k counts from the bottom; the top of the core is at the top of the face.
+    const y = top + (N - 1 - k) * ROW + ROW / 2;
+    face.append(svg('line', { x1: x0, x2: x1, y1: y, y2: y, class: 'rw-axial-track' }));
+    face.append(svg('text', { x: x0 - 6, y: y + 3, class: 'rw-tick-label', 'text-anchor': 'end' }, String(k + 1)));
+    const p = svg('rect', { x: -1.5, y: y - 5.5, width: 3, height: 11, class: 'rw-pointer' });
+    face.append(p);
+    return p;
+  });
+  face.append(svg('text', { x: 8, y: top + 8, class: 'rw-axial-end' }, 'TOP'), svg('text', { x: 8, y: top + N * ROW - 2, class: 'rw-axial-end' }, 'BTM'));
+  const ao = h('div', { className: 'rw-window' });
+  const el = h(
+    'div',
+    { className: 'rw-axial rw-wide' },
+    plate('Axial power (relative to average)'),
+    face,
+    h('div', { className: 'rw-axial-foot' }, plate('Axial offset'), ao),
+  );
+  return {
+    el,
+    update() {
+      const shape = json<number[]>(ctx, 'CORE.AXIAL', []);
+      pointers.forEach((p, k) => p.setAttribute('transform', `translate(${x(shape[k] ?? 0)} 0)`));
+      ao.textContent = `${formatValue(ctx.value('CORE.AO'), { precision: 1 })} %`;
+    },
+  };
+}

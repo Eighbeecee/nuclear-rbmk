@@ -407,3 +407,126 @@
 .theme-retro .rw-recorder .trend-legend { color: #d6dcd6; }
 .theme-retro .w-roddials .rw-pdial-stop, .w-roddials .rw-pdial-stop { stroke: #10140f; stroke-width: 1.4; }
 .theme-retro .rw-recorder .trend-val, .theme-retro .rw-recorder .trend-title .w-unit { color: #f2efe4; }
+
+/* ================================================================ Panel hardware everywhere
+   The retro theme is a top-down view of a real desk: every control is a
+   physical part (keys, knobs, toggles, registers), every caption is an
+   engraved plate or a printed placard. Generic controls the modern renderer
+   draws (buttons, dropdowns, text fields, cards) are restyled as hardware. */
+
+/* Selector key bank: interlocked square keys with engraved legends; the pressed one lights. */
+.rw-keybank { display: flex; flex-direction: column; gap: 6px; }
+.rw-keybank-row { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; padding: 8px; background: #2b2f2d; border-radius: 4px; box-shadow: inset 0 0 0 2px #121513, inset 0 2px 6px rgba(0, 0, 0, 0.6); }
+.rw-key {
+  width: 38px; height: 38px; padding: 3px; border-radius: 4px; cursor: pointer;
+  background: linear-gradient(#5b625e, #2c312e); border: 1px solid #000;
+  box-shadow: 0 3px 0 #0b0d0c, 0 4px 4px rgba(0, 0, 0, 0.4);
+}
+.rw-key.wide { width: 50px; }
+.rw-key-cap {
+  display: grid; place-items: center; width: 100%; height: 100%; border-radius: 2px;
+  background: linear-gradient(#efeadb, #cfc8b4); color: #1c1c18; font: 800 13px var(--mono); letter-spacing: 0.04em;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+.rw-key.on { transform: translateY(2px); box-shadow: 0 1px 0 #0b0d0c, 0 1px 2px rgba(0, 0, 0, 0.4); }
+.rw-key.on .rw-key-cap { background: radial-gradient(circle at 50% 40%, #fff6cf, #ffc93c 70%, #d99a00); box-shadow: 0 0 10px rgba(255, 196, 0, 0.75), inset 0 0 0 1px rgba(0, 0, 0, 0.3); }
+.rw-key:focus-visible { outline: 2px solid #f5c400; outline-offset: 2px; }
+.rw-keybank-caption { align-self: center; font: 700 11px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+
+/* Selected-rod registers. */
+.rw-selrods { display: flex; flex-direction: column; gap: 8px; }
+.rw-sel-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 8px; background: #2b2f2d; border-radius: 4px; box-shadow: inset 0 0 0 2px #121513; }
+.rw-sel-slot { display: grid; grid-template-columns: 18px 16px minmax(0, 1fr) 52px; gap: 6px; align-items: center; }
+.rw-sel-num { font: 800 11px var(--mono); color: #d6dcd6; text-align: center; background: #16191a; border-radius: 2px; box-shadow: inset 0 0 0 1px #000; }
+.rw-sel-name { text-align: left; color: var(--led-amber); text-shadow: 0 0 6px rgba(255, 176, 0, 0.55); }
+.rw-sel-pos { text-align: right; }
+.rw-selrods.empty .rw-window { color: #2f5a3a; text-shadow: none; }
+.rw-selrods.empty .rw-sel-name { color: #5a4a20; }
+.rw-sel-clear { align-self: center; }
+
+/* Axial power meter bank. */
+.rw-axial { display: flex; flex-direction: column; gap: 6px; }
+.rw-axial-svg { width: 100%; max-width: 360px; align-self: center; display: block; }
+.rw-axial-track { stroke: #b9b2a0; stroke-width: 1; }
+.rw-axial-avg { stroke: #1d4f9a; stroke-width: 1; stroke-dasharray: 3 2; }
+.rw-axial-end { font: 800 8px var(--mono); fill: #55534a; letter-spacing: 0.08em; }
+.rw-zone.alarm-band.faint { fill: rgba(179, 38, 30, 0.12); stroke: none; }
+.rw-axial-foot { display: flex; gap: 8px; justify-content: center; align-items: center; }
+
+/* Notes become printed instruction placards screwed to the panel. */
+.theme-retro .w-note {
+  position: relative; margin: 2px 0; padding: 7px 16px;
+  background: linear-gradient(#f3eedf, #e6dfca); color: #2a2a24 !important;
+  font: 500 11px/1.45 "Courier New", ui-monospace, monospace;
+  border: 1px solid #9a927c; border-radius: 2px; box-shadow: 0 1px 0 rgba(255, 255, 255, 0.4), 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+.theme-retro .w-note::before, .theme-retro .w-note::after {
+  content: ''; position: absolute; top: 50%; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #d7d7d0, #6b6b64); box-shadow: inset 0 0 0 0.5px #3a3a36;
+}
+.theme-retro .w-note::before { left: 5px; } .theme-retro .w-note::after { right: 5px; }
+
+/* Generic buttons become square desk keys with engraved legends. */
+.theme-retro .w-btn, .theme-retro .hdr-btn, .theme-retro .kb-close {
+  font: 800 11px var(--mono); letter-spacing: 0.06em; text-transform: uppercase;
+  padding: 7px 12px; border-radius: 3px; cursor: pointer;
+  background: linear-gradient(#efeadb, #cfc8b4); color: #1c1c18; border: 1px solid #000;
+  box-shadow: 0 0 0 3px #2b2f2d, 0 4px 0 1px #0b0d0c, 0 5px 5px rgba(0, 0, 0, 0.35);
+  margin: 4px 4px 7px;
+}
+.theme-retro .w-btn:active, .theme-retro .hdr-btn:active { transform: translateY(3px); box-shadow: 0 0 0 3px #2b2f2d, 0 1px 0 1px #0b0d0c; }
+.theme-retro .w-btn.primary { background: radial-gradient(circle at 50% 35%, #7fa9d6, #2a5c8f 75%); color: #f4f1e6; }
+.theme-retro .w-btn.danger { background: radial-gradient(circle at 50% 35%, #ff8a7a, #b3160c 75%); color: #fff; }
+.theme-retro .w-btn:disabled { opacity: 1; filter: grayscale(0.6) brightness(0.8); cursor: default; }
+.theme-retro .hdr-btn.on { background: radial-gradient(circle at 50% 40%, #fff6cf, #ffc93c 70%, #d99a00); color: #241a00; box-shadow: 0 0 0 3px #2b2f2d, 0 2px 0 1px #0b0d0c, 0 0 10px rgba(255, 196, 0, 0.6); }
+
+/* Dropdowns and text fields become engraved selector windows in a black bezel. */
+.theme-retro select, .theme-retro input[type='number'], .theme-retro input[type='text'], .theme-retro .hdr-select {
+  font: 700 12px var(--mono); letter-spacing: 0.04em; text-transform: uppercase;
+  background: #0d110e; color: var(--led-amber); border: 2px solid #2b2f2d; border-radius: 3px;
+  box-shadow: inset 0 1px 3px #000, 0 0 0 1px #000; padding: 4px 6px;
+}
+.theme-retro select option { background: #16191a; color: #f2efe4; }
+
+/* Toggles in generic widgets (faults, options) become lit latching keys. */
+.theme-retro .w-toggle {
+  font: 800 10px var(--mono); letter-spacing: 0.06em; text-transform: uppercase; border-radius: 3px;
+  background: linear-gradient(#5b625e, #2c312e); color: #d6dcd6; border: 1px solid #000; box-shadow: 0 3px 0 #0b0d0c;
+}
+.theme-retro .w-toggle.on { background: radial-gradient(circle at 50% 40%, #e9ffe9, #3dfb7a 70%, #1d9a44); color: #062010; transform: translateY(2px); box-shadow: 0 1px 0 #0b0d0c, 0 0 10px rgba(61, 251, 122, 0.5); }
+.theme-retro .w-toggle.fault-on { background: radial-gradient(circle at 50% 40%, #ffe0d8, #ff4a36 70%, #9c1e14); color: #fff; transform: translateY(2px); box-shadow: 0 1px 0 #0b0d0c, 0 0 10px rgba(255, 74, 54, 0.6); }
+
+/* Screen tabs become a row of desk selector keys. */
+.theme-retro .tabs { background: #1f2623; padding: 6px 8px 8px; gap: 6px; }
+.theme-retro .tab {
+  font: 800 11px var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: #1c1c18;
+  background: linear-gradient(#efeadb, #cfc8b4); border: 1px solid #000; border-radius: 3px;
+  box-shadow: 0 3px 0 #0b0d0c; padding: 6px 10px;
+}
+.theme-retro .tab.active { color: #241a00; border-bottom-color: #000; transform: translateY(2px); background: radial-gradient(circle at 50% 40%, #fff6cf, #ffc93c 70%, #d99a00); box-shadow: 0 1px 0 #0b0d0c, 0 0 8px rgba(255, 196, 0, 0.5); }
+.theme-retro .tab kbd { background: #16191a; color: #f2efe4; border-color: #000; }
+
+/* Header readings become LED windows on the desk top. */
+.theme-retro .chip { background: #0d110e; color: var(--led); font-family: var(--mono); box-shadow: inset 0 1px 3px #000; border-color: #2b2f2d; }
+
+/* The event log is a line printer: continuous green-bar paper. */
+.theme-retro .log { background: #2b3430; }
+.theme-retro .log-list {
+  background: repeating-linear-gradient(#f4f1e4 0 44px, #dcebd9 44px 88px); color: #2a2a24;
+  font: 500 11px/1.5 "Courier New", ui-monospace, monospace; padding: 4px 16px;
+  border-left: 10px dotted #c9c3b0; border-right: 10px dotted #c9c3b0; box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+.theme-retro .log-list li { border-color: transparent; color: #2a2a24; }
+.theme-retro .log-list time, .theme-retro .log-list .t { color: #55534a; }
+
+/* Scenario, tutorial and grid cards become typed index cards and logbook pages. */
+.theme-retro .scn-card, .theme-retro .grid-profile, .theme-retro .tut-body, .theme-retro .scn-active, .theme-retro .tutorial-panel {
+  background: linear-gradient(#fbf8ee, #efe9d6); color: #2a2a24; border: 1px solid #9a927c; border-radius: 2px;
+  font-family: "Courier New", ui-monospace, monospace; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  --text: #2a2a24; --muted: #55534a;
+}
+.theme-retro .scn-card { background: repeating-linear-gradient(#fbf8ee 0 21px, #d6e2ee 21px 22px); border-top: 3px solid #b3261e; }
+.theme-retro .scn-title, .theme-retro .tut-title, .theme-retro .scn-group { font-family: "Courier New", ui-monospace, monospace; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; }
+.theme-retro .scn-badge { font-family: var(--mono); border: 2px solid currentColor; border-radius: 2px; transform: rotate(-3deg); text-transform: uppercase; background: transparent; }
+.theme-retro .log h2 { color: #e9e6da; }
+.rw-sel-slot { grid-template-columns: 18px 16px minmax(0, 1fr) 64px; }

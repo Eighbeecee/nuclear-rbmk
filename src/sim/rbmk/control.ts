@@ -35,11 +35,11 @@ export const GROUP_ALL_MANUAL = 9;
 export const GROUP_USP = 10;
 
 const ids = (f: (r: (typeof RODS)[number]) => boolean) => RODS.filter(f).map((r) => r.i);
-export const ROD_GROUPS: { value: number; label: string; rods: number[] }[] = [
-  { value: GROUP_SELECTED, label: 'Selected rods', rods: [] },
-  ...Array.from({ length: RR_GROUPS }, (_, g) => ({ value: g + 1, label: `Manual group ${g + 1}`, rods: ids((r) => r.kind === 'RR' && r.group === g + 1) })),
-  { value: GROUP_ALL_MANUAL, label: 'All manual rods', rods: ids((r) => r.kind === 'RR') },
-  { value: GROUP_USP, label: 'Short absorbers (USP)', rods: ids((r) => r.kind === 'USP') },
+export const ROD_GROUPS: { value: number; label: string; short: string; rods: number[] }[] = [
+  { value: GROUP_SELECTED, label: 'Selected rods', short: 'SEL', rods: [] },
+  ...Array.from({ length: RR_GROUPS }, (_, g) => ({ value: g + 1, label: `Manual group ${g + 1}`, short: String(g + 1), rods: ids((r) => r.kind === 'RR' && r.group === g + 1) })),
+  { value: GROUP_ALL_MANUAL, label: 'All manual rods', short: 'ALL', rods: ids((r) => r.kind === 'RR') },
+  { value: GROUP_USP, label: 'Short absorbers (USP)', short: 'USP', rods: ids((r) => r.kind === 'USP') },
 ];
 export const groupByValue = (v: number) => ROD_GROUPS.find((g) => g.value === v) ?? ROD_GROUPS[0]!;
 

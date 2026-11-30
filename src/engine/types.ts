@@ -34,7 +34,8 @@ export interface InputDef extends TagDef {
   /** Slider step for analog inputs. */
   step?: number;
   /** Choices for `select` inputs; the input value is the option's numeric value. */
-  options?: { value: number; label: string }[];
+  /** Select positions. `short` is an engraved legend for panel keys (e.g. "3" for "Manual group 3"). */
+  options?: { value: number; label: string; short?: string }[];
 }
 
 /** Plant starting states available from the sandbox. */

@@ -10,7 +10,7 @@ import { h, svg } from '../dom';
 import { formatValue } from '../format';
 import type { Widget } from '../layout/types';
 import type { Rendered } from '../modern/widgets';
-import { rodDialPanel, rodLightPanel, zonePowerPanel } from './rbmkDesk';
+import { axialMeters, rodDialPanel, rodLightPanel, selectedRodsPanel, zonePowerPanel } from './rbmkDesk';
 
 const NOOP = () => {};
 
@@ -38,8 +38,8 @@ export function retroWidget(w: Widget, ctx: UiContext): Rendered | undefined {
     case 'switch':
       return toggle(w, ctx);
     case 'select':
-      // A rotary switch has room for about six positions; longer lists use the (restyled) dropdown.
-      return (inputDef(ctx, w.input).options ?? []).length <= 6 ? rotary(w, ctx) : undefined;
+      // A rotary switch has room for about six positions; longer lists become a bank of selector keys.
+      return (inputDef(ctx, w.input).options ?? []).length <= 6 ? rotary(w, ctx) : keyBank(w, ctx);
     case 'button':
       return pushbutton(w, ctx);
     case 'slider':
@@ -50,6 +50,10 @@ export function retroWidget(w: Widget, ctx: UiContext): Rendered | undefined {
       return rodDialPanel(ctx);
     case 'zoneMap':
       return zonePowerPanel(ctx);
+    case 'selectedRods':
+      return selectedRodsPanel(ctx);
+    case 'axialShape':
+      return axialMeters(ctx);
     default:
       return undefined;
   }
@@ -315,6 +319,38 @@ function rotary(w: Extract<Widget, { kind: 'select' }>, ctx: UiContext): Rendere
       knob.style.transform = `rotate(${angles[i] ?? 0}deg)`;
       knob.style.transformOrigin = `${cx}px ${cy}px`;
       labels.forEach((t, k) => t.classList.toggle('on', k === i));
+    },
+  };
+}
+
+// ---------------------------------------------------------------- Selector key bank
+
+/**
+ * A row of interlocked, illuminated selector keys, one per position (pressing
+ * one releases the others): for selects with more positions than a rotary
+ * switch can carry. Each key carries a short engraved legend.
+ */
+function keyBank(w: Extract<Widget, { kind: 'select' }>, ctx: UiContext): Rendered {
+  const def = inputDef(ctx, w.input);
+  const opts = def.options ?? [];
+  const keys = opts.map((o) => {
+    const legend = o.short ?? o.label.slice(0, 4).toUpperCase();
+    const key = h('button', { type: 'button', className: `rw-key${legend.length > 2 ? ' wide' : ''}`, title: o.label, ariaLabel: o.label }, h('span', { className: 'rw-key-cap' }, legend));
+    key.onclick = () => ctx.set(w.input, o.value);
+    return { o, key };
+  });
+  const caption = h('div', { className: 'rw-keybank-caption' });
+  const el = h('div', { className: 'rw-keybank rw-wide', title: w.input }, plate(w.label ?? def.label), h('div', { className: 'rw-keybank-row' }, ...keys.map((k) => k.key)), caption);
+  return {
+    el,
+    update() {
+      const v = Number(ctx.input(w.input));
+      for (const k of keys) {
+        const on = k.o.value === v;
+        k.key.classList.toggle('on', on);
+        k.key.setAttribute('aria-pressed', String(on));
+        if (on) caption.textContent = k.o.label;
+      }
     },
   };
 }
