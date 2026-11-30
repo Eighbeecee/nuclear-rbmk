@@ -54,6 +54,7 @@ export function tripSignals(s: Unit2State, inputs: Readonly<InputValues>): strin
   }
   if (!inputs['BLOCK.TG'] && n > 0.1 && s.steam.turbines.every((t) => !t.latched && t.tripCause !== '')) out.push('Both turbines tripped');
   if (s.protection.eccs) out.push('ECCS actuated');
+  if ((s.damage.ruptured ?? 0) > 0) out.push('Reactor space pressure high');
   return out;
 }
 

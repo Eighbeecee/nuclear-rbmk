@@ -31,6 +31,7 @@ import type { Unit2State } from './state';
 import { PRESS_BRUK, PRESS_TURBINE, type SteamState } from './steam';
 import { newControl, REG_LAR, REG_OFF } from './control';
 import { newProtection } from './protection';
+import { newDamage } from './damage';
 import { PANEL } from './panel';
 import { loadedTurbine, trippedTurbine } from './turbine';
 
@@ -180,7 +181,7 @@ export function plantFromSpec(sp: PlantSpec, design: CoreDesign, key: string): {
     dispatchTrim: 0,
     az5: { active: false, cause: '' },
     rundown: null,
-    damage: { destroyed: false, cause: '', time: 0, peakPower: 0 },
+    damage: newDamage(b.core),
     faultData: {},
     ann: { windows: {}, prevAck: false },
     notices: {},

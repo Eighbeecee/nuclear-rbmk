@@ -4,12 +4,13 @@ import type { InputValues, StepContext } from '../../engine/types';
 import { stepGame } from '../game/game';
 import { autoDispatchSetpoint } from '../game/grid';
 import { setpointForMWe } from './grid';
-import { DAMAGE_FUEL_TEMP, ECCS_FLOW, ECCS_TEMP, MCP_PER_HALF, MCP_POWER_MW, TG_COUNT, TG_RATED_RPM } from '../params';
+import { ECCS_FLOW, ECCS_TEMP, MCP_PER_HALF, MCP_POWER_MW, TG_COUNT, TG_RATED_RPM } from '../params';
 import { hL } from '../water/water';
 import { activeAlarms, ALARMS } from './alarms';
 import { H_FEED, mixedInlet } from './channels';
 import { stepLoop } from './circulation';
-import { maxFuelCentreline, stepCore, stepRods } from './core';
+import { stepCore, stepRods } from './core';
+import { ensureDamage, stepDamage } from './damage';
 import { EFW_OFF, FW_MANUAL, stepFeed } from './feed';
 import { fault, LEVEL_FAULT_BIAS } from './faults';
 import { RODS } from './lattice';
@@ -71,11 +72,9 @@ export function stepPlant(s: Unit2State, inputs: Readonly<InputValues>, dt: numb
     hIn: [mixedInlet(loops[0].p, loops[0].feed, loops[0].flow), mixedInlet(loops[1].p, loops[1].feed, loops[1].flow)],
   };
   stepCore(c, dt);
-  s.damage.peakPower = Math.max(s.damage.peakPower, c.kinetics.n);
-  if (maxFuelCentreline(c) > DAMAGE_FUEL_TEMP) {
-    s.damage = { ...s.damage, destroyed: true, time: s.time, cause: `Power excursion to about ${Math.round(s.damage.peakPower * 100)} % of rated: fuel fragmented and fuel channels ruptured` };
-    ctx.emit({ kind: 'message', text: `CORE DESTROYED: ${s.damage.cause}` });
-    ctx.emit({ kind: 'slowdown', reason: 'Core destroyed' });
+  ensureDamage(s).peakPower = Math.max(s.damage.peakPower, c.kinetics.n);
+  stepDamage(s, dt, ctx);
+  if (s.damage.destroyed) {
     s.time += dt;
     stepGame(GAME, s, inputs, dt, ctx);
     return;

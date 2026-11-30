@@ -7,6 +7,7 @@ import type { UiContext } from '../context';
 import { h, svg } from '../dom';
 import { formatValue } from '../format';
 import type { Rendered } from './widgets';
+import { AXIAL_DISPLAY } from '../../sim/params';
 
 interface RodInfo {
   i: number;
@@ -168,9 +169,10 @@ export function axialShapeWidget(ctx: UiContext): Rendered {
   const W = 260;
   const H = 230;
   const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'axial', role: 'img', 'aria-label': 'Axial power shape' });
-  const bars = Array.from({ length: 16 }, (_, k) => {
-    const y = H - 20 - (k + 1) * 12.5;
-    const b = svg('rect', { x: 40, y: y + 1, height: 10.5, width: 0, class: 'axial-bar' });
+  const rowH = 200 / AXIAL_DISPLAY;
+  const bars = Array.from({ length: AXIAL_DISPLAY }, (_, k) => {
+    const y = H - 20 - (k + 1) * rowH;
+    const b = svg('rect', { x: 40, y: y + 1, height: rowH - 2, width: 0, class: 'axial-bar' });
     root.append(b);
     return b;
   });

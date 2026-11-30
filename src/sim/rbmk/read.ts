@@ -1,5 +1,8 @@
 /** Fill the tag values from the plant state. */
 import { PANEL } from './panel';
+import { AXIAL_DISPLAY } from '../params';
+import { damageSummary, ensureDamage, nodeEnthalpy } from './damage';
+import { NODES } from './nodal';
 import { unacknowledgedCount } from '../../control/annunciator';
 import type { TagValues } from '../../engine/types';
 import { totalDecayHeat } from '../core/decayHeat';
@@ -67,7 +70,10 @@ export function readPlant(s: Unit2State, out: TagValues): void {
   out['ROD.MOVING'] = c.rods.motion.filter((m) => m !== 0).length;
 
   out['CORE.AO'] = c.derived.ao;
-  out['CORE.AXIAL'] = JSON.stringify(c.derived.axial.map((v) => Math.round(v * 1000) / 1000));
+  // Shown as AXIAL_DISPLAY levels (pairs of nodes averaged).
+  const ax = c.derived.axial;
+  const step = Math.max(1, Math.round(ax.length / AXIAL_DISPLAY));
+  out['CORE.AXIAL'] = JSON.stringify(Array.from({ length: Math.ceil(ax.length / step) }, (_, j) => Math.round((ax.slice(j * step, (j + 1) * step).reduce((a, b) => a + b, 0) / step) * 1000) / 1000));
   c.derived.zones.forEach((p, z) => (out[`CORE.ZONE.${z + 1}`] = p * c.kinetics.n * 100));
   out['CORE.TILT'] = c.derived.tilt;
   out['CORE.TILT.LR'] = leftRightTilt(c, zoneHalf);
@@ -125,7 +131,25 @@ export function readPlant(s: Unit2State, out: TagValues): void {
   out['AZ5.CAUSE'] = s.damage.destroyed ? 'CORE DESTROYED' : s.az5.cause || '—';
   out['CORE.DESTROYED'] = s.damage.destroyed;
   for (const [k] of PANEL) out[`PANEL.${k}`] = s.panel[k] ?? NaN;
-  out['CORE.DAMAGE'] = s.damage.destroyed ? s.damage.cause : '—';
+  const dm = damageSummary(ensureDamage(s));
+  out['CORE.DAMAGE'] = s.damage.destroyed
+    ? s.damage.cause
+    : s.damage.ruptured
+      ? `${s.damage.ruptured} channel${s.damage.ruptured > 1 ? 's' : ''} ruptured`
+      : dm.fragmented
+        ? `Fuel fragmented in ${dm.fragmented} nodes`
+        : dm.cladFailed
+          ? `Cladding failed in ${dm.cladFailed} nodes`
+          : dm.dryout
+            ? `Dryout in ${dm.dryout} nodes`
+            : '—';
+  out['CORE.DRYOUT'] = dm.dryout;
+  out['CORE.CLAD.MAX'] = dm.cladMax;
+  out['CORE.CLAD.FAILED'] = dm.cladFailed;
+  out['CORE.FRAGMENTED'] = dm.fragmented;
+  out['CORE.ENTHALPY'] = maxEnthalpy(s.core);
+  out['CORE.ENTHALPY.PEAK'] = s.damage.peakEnthalpy;
+  out['CHANNELS.RUPTURED'] = s.damage.ruptured;
   out['CORE.PEAK_POWER'] = s.damage.peakPower * 100;
   const rd = s.rundown ? s.steam.turbines[s.rundown.tg]! : undefined;
   out['RUNDOWN.ACTIVE'] = Boolean(rd && !rd.breaker);
@@ -135,4 +159,10 @@ export function readPlant(s: Unit2State, out: TagValues): void {
   const present = ALARMS.filter((a) => (s.ann.windows[a.id] ?? 0) !== 0).map((a) => a.label);
   out['ALARM.LIST'] = present.length ? present.join('; ') : '—';
   readGame(GAME, s, out);
+}
+
+function maxEnthalpy(c: Unit2State['core']): number {
+  let m = 0;
+  for (let i = 0; i < NODES; i++) m = Math.max(m, nodeEnthalpy(c, i));
+  return m;
 }

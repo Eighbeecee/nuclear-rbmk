@@ -1,28 +1,30 @@
 /**
- * Coarse-mesh one-group diffusion on 12 radial zones × 16 axial nodes:
+ * Coarse-mesh one-group diffusion on 24 radial cells × 32 axial nodes:
  *
  *   −∇·D∇φ + Σa φ = λ νΣf φ,   λ = 1/k_eff.
  *
- * Finite volumes: every node has the same volume (equal-area zones, equal
- * heights), neighbours couple through D × interface area / centroid distance,
- * and boundary nodes leak through an extrapolated boundary. Nodes are numbered
- * axial-major (i = k·12 + z), so the matrix is banded with half-bandwidth 12
- * and the shifted (Wielandt) eigenvalue problem is solved directly with a
- * banded Cholesky factorisation: a full solve costs a fraction of a millisecond.
+ * Finite volumes: every node has the same volume (equal-area cells, equal
+ * heights). The cells are annular sectors (each control zone split into an
+ * inner and an outer half, lattice.ts); neighbours couple through
+ * D × interface area / centroid distance, and boundary nodes leak through an
+ * extrapolated boundary. Nodes are numbered axial-major (i = k·24 + c), so
+ * the matrix is banded with half-bandwidth 24 and the shifted (Wielandt)
+ * eigenvalue problem is solved directly with a banded Cholesky factorisation:
+ * a full solve costs about a millisecond.
  *
  * Between solves, reactivity follows first-order perturbation theory using
  * the last flux (the operator is symmetric, so the flux is its own adjoint).
  */
-import { AXIAL_NODES, CORE_HEIGHT, CORE_RADIUS, EXTRAPOLATION_AXIAL, EXTRAPOLATION_RADIAL, MIGRATION_AREA, ZONES } from '../params';
-import { INNER_RADIUS, ZONE_AREA, ZONE_CENTROIDS } from './lattice';
+import { AXIAL_NODES, CELLS, CORE_HEIGHT, CORE_RADIUS, EXTRAPOLATION_AXIAL, EXTRAPOLATION_RADIAL, MIGRATION_AREA } from '../params';
+import { CELL_AREA, CELL_GEOMETRY } from './lattice';
 
-export const NODES = ZONES * AXIAL_NODES;
-const BAND = ZONES; // half-bandwidth
+export const NODES = CELLS * AXIAL_NODES;
+const BAND = CELLS; // half-bandwidth
 const DZ = CORE_HEIGHT / AXIAL_NODES;
 /** Diffusion coefficient for Σa₀ = 1 (m). */
 const D = MIGRATION_AREA;
 
-export const nodeIndex = (k: number, z: number) => k * ZONES + z;
+export const nodeIndex = (k: number, c: number) => k * CELLS + c;
 
 // ---------------------------------------------------------------- Geometry (couplings per node face)
 
@@ -32,29 +34,53 @@ interface Coupling {
   c: number;
 }
 
-function buildCouplings(): { couplings: Coupling[]; leak: Float64Array } {
-  const dist = (z1: number, z2: number) => Math.hypot(ZONE_CENTROIDS[z1]!.x - ZONE_CENTROIDS[z2]!.x, ZONE_CENTROIDS[z1]!.y - ZONE_CENTROIDS[z2]!.y);
-  // Radial interfaces within one axial level: [z1, z2, interface length].
-  const radial: [number, number, number][] = [];
-  for (let q = 0; q < 4; q++) {
-    radial.push([q, (q + 1) % 4, INNER_RADIUS]);
-    radial.push([q, 4 + 2 * q, (INNER_RADIUS * Math.PI) / 4]);
-    radial.push([q, 5 + 2 * q, (INNER_RADIUS * Math.PI) / 4]);
+const TWO_PI = 2 * Math.PI;
+const EPS = 1e-9;
+/** Overlap of two angular intervals (radians, possibly wrapping), as a length in radians. */
+function angularOverlap(a0: number, a1: number, b0: number, b1: number): number {
+  let best = 0;
+  for (const shift of [-TWO_PI, 0, TWO_PI]) best = Math.max(best, Math.min(a1, b1 + shift) - Math.max(a0, b0 + shift));
+  return best;
+}
+const sameAngle = (x: number, y: number) => Math.abs(((x - y) % TWO_PI + TWO_PI) % TWO_PI) < EPS || Math.abs(((x - y) % TWO_PI + TWO_PI) % TWO_PI - TWO_PI) < EPS;
+
+/** Radial interfaces between cells of one level: [cell 1, cell 2, interface length]. */
+export function cellInterfaces(): [number, number, number][] {
+  const out: [number, number, number][] = [];
+  for (let p = 0; p < CELLS; p++) {
+    for (let q = p + 1; q < CELLS; q++) {
+      const a = CELL_GEOMETRY[p]!;
+      const b = CELL_GEOMETRY[q]!;
+      // Side by side in one ring: they share a radial edge.
+      if (Math.abs(a.r0 - b.r0) < EPS && Math.abs(a.r1 - b.r1) < EPS && (sameAngle(a.a1, b.a0) || sameAngle(b.a1, a.a0))) out.push([p, q, a.r1 - a.r0]);
+      // One ring inside the other: they share an arc.
+      const rb = Math.abs(a.r1 - b.r0) < EPS ? a.r1 : Math.abs(b.r1 - a.r0) < EPS ? b.r1 : NaN;
+      if (Number.isFinite(rb)) {
+        const ov = angularOverlap(a.a0, a.a1, b.a0, b.a1);
+        if (ov > EPS) out.push([p, q, rb * ov]);
+      }
+    }
   }
-  for (let s = 0; s < 8; s++) radial.push([4 + s, 4 + ((s + 1) % 8), CORE_RADIUS - INNER_RADIUS]);
+  return out;
+}
+
+function buildCouplings(): { couplings: Coupling[]; leak: Float64Array } {
+  const dist = (p: number, q: number) => Math.hypot(CELL_GEOMETRY[p]!.x - CELL_GEOMETRY[q]!.x, CELL_GEOMETRY[p]!.y - CELL_GEOMETRY[q]!.y);
+  const radial = cellInterfaces();
   const couplings: Coupling[] = [];
   const leak = new Float64Array(NODES);
   for (let k = 0; k < AXIAL_NODES; k++) {
-    for (const [z1, z2, len] of radial) couplings.push({ a: nodeIndex(k, z1), b: nodeIndex(k, z2), c: (D * len * DZ) / dist(z1, z2) });
-    for (let z = 0; z < ZONES; z++) {
-      const i = nodeIndex(k, z);
-      if (k + 1 < AXIAL_NODES) couplings.push({ a: i, b: nodeIndex(k + 1, z), c: (D * ZONE_AREA) / DZ });
+    for (const [p, q, len] of radial) couplings.push({ a: nodeIndex(k, p), b: nodeIndex(k, q), c: (D * len * DZ) / dist(p, q) });
+    for (let c = 0; c < CELLS; c++) {
+      const i = nodeIndex(k, c);
+      if (k + 1 < AXIAL_NODES) couplings.push({ a: i, b: nodeIndex(k + 1, c), c: (D * CELL_AREA) / DZ });
       // Top and bottom of the core.
-      if (k === 0 || k === AXIAL_NODES - 1) leak[i]! += (D * ZONE_AREA) / (DZ / 2 + EXTRAPOLATION_AXIAL);
+      if (k === 0 || k === AXIAL_NODES - 1) leak[i]! += (D * CELL_AREA) / (DZ / 2 + EXTRAPOLATION_AXIAL);
       // Outer edge of the core.
-      if (z >= 4) {
-        const rc = Math.hypot(ZONE_CENTROIDS[z]!.x, ZONE_CENTROIDS[z]!.y);
-        leak[i]! += (D * ((CORE_RADIUS * Math.PI) / 4) * DZ) / (CORE_RADIUS - rc + EXTRAPOLATION_RADIAL);
+      const g = CELL_GEOMETRY[c]!;
+      if (Math.abs(g.r1 - CORE_RADIUS) < EPS) {
+        const rc = Math.hypot(g.x, g.y);
+        leak[i]! += (D * CORE_RADIUS * (g.a1 - g.a0) * DZ) / (CORE_RADIUS - rc + EXTRAPOLATION_RADIAL);
       }
     }
   }
@@ -63,7 +89,7 @@ function buildCouplings(): { couplings: Coupling[]; leak: Float64Array } {
 
 const GEOM = buildCouplings();
 /** Node volume, m³ (all equal). */
-export const NODE_VOLUME = ZONE_AREA * DZ;
+export const NODE_VOLUME = CELL_AREA * DZ;
 
 // ---------------------------------------------------------------- Banded symmetric matrices
 

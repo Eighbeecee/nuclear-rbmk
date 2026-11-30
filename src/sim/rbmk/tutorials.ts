@@ -142,7 +142,7 @@ export const TUTORIALS: TutorialDef<Unit2State>[] = [
       },
       {
         title: 'Withdraw towards criticality',
-        text: 'Pull in short bursts: half a second on Withdraw (or W), then wait 15 seconds and watch the wide-range power settle. Each pull raises it a little more than the last. Once power has risen about tenfold you are close: change to Selected rods, click up to four manual rods in different parts of the core, and carry on with quarter-second pulls.',
+        text: 'Pull in short bursts: half a second on Withdraw (or W), then wait 15 seconds and watch the wide-range power settle. Each pull raises it a little more than the last. Once power has risen about fourfold you are close: change to Selected rods, click up to four manual rods in different parts of the core, and carry on with quarter-second pulls.',
         why: 'Subcritical, the neutron source holds power at a level set by how far from critical you are. The RBMK core is large and loosely coupled, so near criticality the whole manual set is worth far too much per pull: a few rods at a time keep the steps small.',
         check: (t) => n(t, 'NI.POWER.PCT') > 0.5 && n(t, 'NI.PERIOD.S') > 0,
         focus: ['NI.POWER.WR', 'NI.PERIOD.S', 'ROD.OUT', 'rodMap'],

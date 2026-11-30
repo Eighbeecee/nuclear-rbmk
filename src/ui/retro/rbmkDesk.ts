@@ -7,6 +7,7 @@ import type { UiContext } from '../context';
 import { h, svg } from '../dom';
 import { formatValue } from '../format';
 import type { Rendered } from '../modern/widgets';
+import { AXIAL_DISPLAY } from '../../sim/params';
 
 interface RodInfo {
   i: number;
@@ -295,9 +296,9 @@ export function selectedRodsPanel(ctx: UiContext): Rendered {
 
 /** Sixteen horizontal edgewise meters, one per axial level, on one face: the axial power shape. */
 export function axialMeters(ctx: UiContext): Rendered {
-  const N = 16;
+  const N = AXIAL_DISPLAY;
   const W = 300;
-  const ROW = 13;
+  const ROW = 208 / N;
   const top = 26;
   const H = top + N * ROW + 8;
   const x0 = 46;

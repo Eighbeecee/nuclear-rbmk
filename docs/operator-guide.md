@@ -97,7 +97,7 @@ Starting point: one pump per loop, about 50 °C, the cooldown circuit in service
 Starting point: hot standby, subcritical by about 2 %, xenon gone, emergency rods cocked.
 
 1. Choose **All manual rods** and withdraw in **short pulls** (half a second), waiting 15 s or so between them. Power (wide range) rises a little after each pull and settles.
-2. When power has risen about **tenfold**, you are close. Switch to **Selected rods**, click up to four manual rods in different parts of the core, and continue with quarter-second pulls, pulling only when the period is negative or longer than about 200 s. The core is large and loosely coupled: near criticality the whole manual set is worth far too much per pull.
+2. When power has risen about **fourfold**, you are close. Switch to **Selected rods**, click up to four manual rods in different parts of the core, and continue with quarter-second pulls, pulling only when the period is negative or longer than about 200 s. The core is large and loosely coupled: near criticality the whole manual set is worth far too much per pull.
 3. Past criticality power climbs on its own. Keep the period above 60 s: withdrawal blocks below 30 s and AZ-5 trips below 20 s.
 4. Level off between 1 and 5 % (minimum controllable power) by inserting a little as you approach the band.
 
@@ -142,6 +142,20 @@ Watch the ORM as power rises: the regulators withdraw rods to make up for the gr
 | Radial tilt above 10 % | Alarm | Insert rods in the hot zone or withdraw in the cold one; check LAR is not at its limits |
 | ORM below the limit | Alarm | Insert manual rods; if the margin cannot be restored, shut down |
 
+## Fuel and channel damage
+
+Damage is followed in the hottest channel of each part of the core (Protection screen, *Fuel and channel integrity*):
+
+| Stage | When | What it means |
+|---|---|---|
+| Dryout | Steam quality above the critical quality, which falls as the flow rises; lost flow at power is the usual cause | The cladding loses its water film and heats |
+| Cladding failure | Cladding above 1200 °C, or fuel enthalpy above 600 J/g in a fast excursion | Activity in the circuit; irreversible; every scenario except the 1986 test fails here |
+| Fuel fragmentation | Fuel enthalpy above 960 J/g | Every channel in that part of the core ruptures |
+| Pressure-tube rupture | Failed cladding left in dryout for 20 s | Channels rupture one at a time; AZ-5 trips on reactor-space pressure |
+| Reactor-space overpressure | More than three channels ruptured | The upper plate lifts: the core is destroyed and the run ends |
+
+Keep flow up whenever there is power: losing the pumps without AZ-5, or holding power while flow falls, dries channels out within seconds.
+
 ## The 1986 core
 
 The 1986 core differs in four ways that matter:
@@ -151,10 +165,22 @@ The 1986 core differs in four ways that matter:
 - **Positive power coefficient at low power**, so the reactor is hard to hold steady below about 700 MW.
 - **Slower AZ-5** (about 18 s) and **blockable trips**.
 
-The **26 April 1986** scenario starts from the documented pre-test state: about 200 MW in a deep xenon pit with a margin of about 7 rods, all eight pumps running with the channel inlet near boiling, four pumps on turbine 2's rundown, and trips blocked. Pressing AZ-5 from that state destroys the core within seconds. Inserting the manual groups one at a time shuts it down safely.
+The **26 April 1986** scenario starts from the documented pre-test state: about 200 MW in a deep xenon pit with a margin of about 7 rods, all eight pumps running with the channel inlet near boiling, four pumps on turbine 2's rundown, and trips blocked. Pressing AZ-5 from that state fragments fuel and ruptures channels within seconds; the reactor space cannot vent them and the core is destroyed. Inserting the manual groups one at a time shuts it down safely.
 
 ## Grid sessions
 
 Grid mode dispatches a generator target every 15 minutes on a 50 Hz grid and pays the current price for every MWh. Imbalance beyond ±20 MWe, trips, ECCS actuations and safety-limit violations (ORM below the limit, axial offset beyond ±20 %, fuel centreline above 2100 °C) cost money. Running the power regulator off (every rod by hand) or both drum levels by hand raises the difficulty multiplier, as do random faults; auto-dispatch lowers it.
 
 The turbines follow the reactor: change output with the power regulator setpoint (about 3.3 MW thermal per MWe). Auto-dispatch drives the setpoint for you with the regulator in LAR or AR. Reductions build xenon, and xenon spends margin: plan the morning ramp before the night's dip.
+
+## Working as a crew
+
+In a shared session (**👥 Crew** in the header) the host is the shift supervisor and the others operate the areas the host gives them. A real RBMK control room had a senior reactor control engineer (SIUR) at the reactor desk, a senior unit engineer for the circulation and feed, and a turbine operator, under the shift supervisor; the areas follow that split.
+
+- **Reactor and protection:** rod selection and drives, the power regulator, SKALA requests, AZ-5 reset and rod cocking, ECCS.
+- **Circulation and feed:** the main circulation pumps, the cooldown circuit, feedwater and drum levels.
+- **Turbines and steam:** both turbine-generators, drum pressure control, BRU-K and BRU-A, the grid.
+- **Anyone may press AZ-5 or acknowledge alarms**, whatever area they hold. Everything else outside your areas is greyed out.
+- **Announce before you act.** The event log names each action, but only afterwards. Use your own voice or chat channel for "withdrawing group 3", "starting MCP 4", and the like. Watch the margin together: the ORM is everybody's business.
+- **Keep the plant at 1× while learning** (the supervisor's *Keep the plant at 1×* rule).
+- **If the host must leave**, they can hand the plant to someone else; it carries on from the same moment on the new host's computer.

@@ -14,6 +14,7 @@ import { kineticsEquilibrium, stepKinetics, type KineticsState } from '../core/k
 import { equilibriumPoisons, equilibriumXenon, shutdownPoisons, stepPoisons, type PoisonState } from '../core/poisons';
 import {
   AXIAL_NODES,
+  CELLS,
   type CoreDesign,
   COOLANT_TEMP_COEFF,
   DECAY_HEAT_FRACTION,
@@ -45,7 +46,7 @@ import {
 import { type ChannelBC, channelBalance, NODE_RATED_MW, relaxCoolant, steadyInlet } from './channels';
 import { zoneHalf } from './lattice';
 import { satP } from '../water/water';
-import { INSERTION_PAIRS, oppositeZone, REFERENCE_DEEP_RODS, RODS } from './lattice';
+import { cellZone, INSERTION_PAIRS, oppositeCell, oppositeZone, REFERENCE_DEEP_RODS, RODS } from './lattice';
 import { NODES, perturbation, solveShape, type ShapeSolution } from './nodal';
 import { operationalMargin, rodAbsorberOnly, rodAbsorption, rodTravel } from './rods';
 
@@ -54,6 +55,13 @@ const SHAPE_INTERVAL = 0.5;
 const SHAPE_RHO_TRIGGER = 1e-3;
 /** Poisons are advanced in steps of this length. */
 const POISON_INTERVAL = 1;
+/** Below this period (s), the shape is re-solved every step. */
+const FAST_PERIOD = 10;
+/** The operational margin (a second shape solve) is refreshed this often, s. */
+const ORM_INTERVAL = 2;
+/** Quiet when the period is longer than this (s): node updates every NODE_SUBCYCLE steps. */
+const QUIET_PERIOD = 60;
+const NODE_SUBCYCLE = 2;
 
 
 const XE_EQ_100 = equilibriumXenon(1);
@@ -79,6 +87,11 @@ export interface CoreState {
   shape: ShapeSolution;
   shapeClock: number;
   poisonClock: number;
+  /** Seconds since the margin was last computed, and since the nodes were last advanced. */
+  ormClock: number;
+  nodeClock: number;
+  /** Perturbation reactivity since the last shape solve, Δk/k. */
+  drho: number;
   /** Reactivity seen by the kinetics, Δk/k. */
   rho: number;
   /**
@@ -112,6 +125,7 @@ export interface Derived {
 
 /** Fuel burnup is higher in the centre of a fixed equilibrium core, flattening the radial power. */
 const ZONE_KINF_FACTOR = Array.from({ length: ZONES }, (_, z) => (z < 4 ? 0.9935 : 1));
+const NODE_KINF_FACTOR = Array.from({ length: CELLS }, (_, cell) => ZONE_KINF_FACTOR[cellZone(cell)]!);
 
 /** Base k∞ (no feedback, no absorbers) for each design, calibrated so the reference 100 % state is critical. */
 const kinfCache: Partial<Record<CoreDesign, number>> = {};
@@ -147,11 +161,17 @@ function feedback(c: CoreState, i: number) {
 
 export function crossSections(c: CoreState, kinf: number, out: CrossSections): void {
   updateRodAbsorption(c);
+  const voidCoeff = DESIGNS[c.design].voidCoeff;
   for (let i = 0; i < NODES; i++) {
     const p = c.poisons[i]!;
     out.sa[i] = 1 + saRod[i]! + (XENON_SIGMA_EQ100 * p.xenon) / XE_EQ_100 + (SAMARIUM_SIGMA_EQ * p.samarium) / SM_EQ;
-    const f = feedback(c, i);
-    out.nf[i] = kinf * ZONE_KINF_FACTOR[i % ZONES]! * (1 + f.doppler + f.void + f.graphite + f.coolant);
+    // The terms of feedback(), inline: this runs for every node every step.
+    const fb =
+      DOPPLER_COEFF * (Math.sqrt(c.fuel[i]! + 273.15) - K_REF_FUEL) +
+      voidCoeff * Math.max(0.3, 1 - VOID_ABSORBER_DAMPING * saRod[i]!) * c.void[i]! +
+      GRAPHITE_COEFF * (c.graphite[i]! - T_REF_GRAPHITE) +
+      COOLANT_TEMP_COEFF * (c.coolant[i]! - T_REF_COOLANT);
+    out.nf[i] = kinf * NODE_KINF_FACTOR[i % CELLS]! * (1 + fb);
   }
 }
 
@@ -162,6 +182,9 @@ const xs: CrossSections = { sa: new Float64Array(NODES), nf: new Float64Array(NO
 const tEq = new Float64Array(NODES);
 const vEq = new Float64Array(NODES);
 const heat = new Float64Array(NODES);
+/** Per node, from the last core step: heat to the coolant (MW) and local equilibrium steam quality (for the damage model). */
+export const nodeHeatMW: Readonly<Float64Array> = heat;
+export const nodeQuality = new Float64Array(NODES);
 
 /** Node heat to the coolant, MW (fission minus the delayed share, plus decay heat, by the current shape). */
 function nodeHeat(c: CoreState, out: Float64Array): void {
@@ -185,7 +208,7 @@ function halves(c: CoreState, heatMW: Float64Array): void {
   c.out.heat = [0, 0];
   c.out.void = [0, 0];
   for (let i = 0; i < NODES; i++) {
-    const h = zoneHalf(i % ZONES);
+    const h = zoneHalf(cellZone(i % CELLS));
     c.out.heat[h] += heatMW[i]!;
     c.out.void[h] += c.void[i]! / (NODES / 2);
   }
@@ -229,19 +252,35 @@ export function stepRods(c: CoreState, cmd: RodCommand, dt: number): void {
 }
 
 export function stepCore(c: CoreState, dt: number): void {
-  const kinf = baseKinf(c.design);
-  crossSections(c, kinf, xs);
-  let drho = perturbation(c.shape, xs.sa, xs.nf);
-  c.shapeClock += dt;
-  if (c.shapeClock >= SHAPE_INTERVAL - 1e-9 || Math.abs(drho) > SHAPE_RHO_TRIGGER) {
-    c.shape = solveShape(xs.sa, xs.nf, c.shape);
-    c.shapeClock = 0;
-    drho = 0;
-    c.derived = derive(c);
-  }
-  c.rho = 1 - c.shape.lambda + drho + c.rhoBias;
+  // While the plant is quiet (long period, no rod moving) the node feedback and thermal-hydraulics are
+  // advanced every other step (0.1 s, well inside the 1 s void and 8 s fuel time constants); transients get every step.
+  // A rod starting to move is seen at most one step late.
+  const fast = c.period > 0 && c.period < FAST_PERIOD;
+  const quiet = !fast && Math.abs(c.period) > QUIET_PERIOD;
+  c.nodeClock = (c.nodeClock ?? 0) + dt;
+  const nodes = !quiet || c.nodeClock >= NODE_SUBCYCLE * dt - 1e-9;
+  const ndt = c.nodeClock;
 
-  // Power amplitude and period.
+  c.shapeClock += dt;
+  c.ormClock = (c.ormClock ?? 0) + dt;
+  if (nodes) {
+    const kinf = baseKinf(c.design);
+    crossSections(c, kinf, xs);
+    c.drho = perturbation(c.shape, xs.sa, xs.nf);
+    // Re-solve on the clock, on a large reactivity change, and every step while the period is short (fast local excursions).
+    if (fast || c.shapeClock >= (quiet ? 2 : 1) * SHAPE_INTERVAL - 1e-9 || Math.abs(c.drho) > SHAPE_RHO_TRIGGER) {
+      c.shape = solveShape(xs.sa, xs.nf, c.shape);
+      c.shapeClock = 0;
+      c.drho = 0;
+      // The margin needs a second shape solve: refresh it on its own, slower clock.
+      const withOrm = c.ormClock >= ORM_INTERVAL - 1e-9;
+      c.derived = derive(c, withOrm);
+      if (withOrm) c.ormClock = 0;
+    }
+  }
+  c.rho = 1 - c.shape.lambda + (c.drho ?? 0) + c.rhoBias;
+
+  // Power amplitude and period (every step).
   const n0 = c.kinetics.n;
   stepKinetics(c.kinetics, c.rho, NEUTRON_SOURCE, dt, KINETICS_SUBSTEP);
   stepDecayHeat(c.decay, c.kinetics.n, dt);
@@ -249,23 +288,25 @@ export function stepCore(c: CoreState, dt: number): void {
   const prev = Number.isFinite(c.period) ? 1 / c.period : 0;
   const w = prev + (omega - prev) * Math.min(1, dt / 2);
   c.period = Math.abs(w) < 1e-5 ? Infinity : 1 / w;
+  if (!nodes) return;
+  c.nodeClock = 0;
 
   // Node temperatures and void.
   heatFromFuel(c, heat);
-  const fF = 1 - Math.exp(-dt / FUEL_TAU);
-  const fG = 1 - Math.exp(-dt / GRAPHITE_TAU);
+  const fF = 1 - Math.exp(-ndt / FUEL_TAU);
+  const fG = 1 - Math.exp(-ndt / GRAPHITE_TAU);
   const rel = thermalPower(c);
   for (let i = 0; i < NODES; i++) {
     const q = rel * c.shape.power[i]!;
     c.fuel[i] = c.fuel[i]! + (c.coolant[i]! + q * FUEL_DT_RATED - c.fuel[i]!) * fF;
     c.graphite[i] = c.graphite[i]! + (c.coolant[i]! + q * GRAPHITE_DT_RATED - c.graphite[i]!) * fG;
   }
-  channelBalance(heat, c.bc, tEq, vEq, c.out.quality);
-  relaxCoolant(c.coolant, c.void, tEq, vEq, dt);
+  channelBalance(heat, c.bc, tEq, vEq, c.out.quality, nodeQuality);
+  relaxCoolant(c.coolant, c.void, tEq, vEq, ndt);
   halves(c, heat);
 
   // Poisons (per node, local fission rate).
-  c.poisonClock += dt;
+  c.poisonClock += ndt;
   if (c.poisonClock >= POISON_INTERVAL - 1e-9) {
     for (let i = 0; i < NODES; i++) stepPoisons(c.poisons[i]!, c.kinetics.n * c.shape.power[i]!, c.poisonClock);
     c.poisonClock = 0;
@@ -294,7 +335,7 @@ export function reactivityBreakdown(c: CoreState): ReactivityBreakdown {
   for (let i = 0; i < NODES; i++) {
     const p2 = sol.phi[i]! * sol.phi[i]!;
     den += p2 * sol.nf[i]!;
-    const base = kinf * ZONE_KINF_FACTOR[i % ZONES]!;
+    const base = kinf * ZONE_KINF_FACTOR[cellZone(i % CELLS)]!;
     const f = feedback(c, i);
     const p = c.poisons[i]!;
     out.rods -= p2 * saRod[i]!;
@@ -355,12 +396,12 @@ export const orm = (c: CoreState) => Math.max(0, rodsWorth(c, c.shape) / unitRod
 /** First-order (importance-weighted) estimate, kept for comparison. */
 export const ormFirstOrder = (c: CoreState) => operationalMargin(c.rods.pos, c.design, Float64Array.from(c.shape.phi));
 
-/** Axial power shape (16 values, bottom first, average 1) and the axial offset (top − bottom)/(top + bottom), %. */
+/** Axial power shape (one value per axial level, bottom first, average 1) and the axial offset (top − bottom)/(top + bottom), %. */
 export function axialShape(c: CoreState): { shape: number[]; offset: number } {
   const shape = Array.from({ length: AXIAL_NODES }, (_, k) => {
     let s = 0;
-    for (let z = 0; z < ZONES; z++) s += c.shape.power[k * ZONES + z]!;
-    return s / ZONES;
+    for (let z = 0; z < CELLS; z++) s += c.shape.power[k * CELLS + z]!;
+    return s / CELLS;
   });
   const half = AXIAL_NODES / 2;
   const bottom = shape.slice(0, half).reduce((a, b) => a + b, 0);
@@ -372,8 +413,8 @@ export function axialShape(c: CoreState): { shape: number[]; offset: number } {
 export function zonePowers(c: CoreState): number[] {
   return Array.from({ length: ZONES }, (_, z) => {
     let s = 0;
-    for (let k = 0; k < AXIAL_NODES; k++) s += c.shape.power[k * ZONES + z]!;
-    return s / AXIAL_NODES;
+    for (let k = 0; k < AXIAL_NODES; k++) s += c.shape.power[k * CELLS + 2 * z]! + c.shape.power[k * CELLS + 2 * z + 1]!;
+    return s / (2 * AXIAL_NODES);
   });
 }
 
@@ -404,9 +445,9 @@ export const maxNodePower = (c: CoreState) => c.shape.power.reduce((a, b) => Mat
 export const maxFuelCentreline = (c: CoreState) =>
   c.fuel.reduce((m, t, i) => Math.max(m, c.coolant[i]! + (t - c.coolant[i]!) * FUEL_CENTRELINE_FACTOR), -Infinity);
 
-export function derive(c: CoreState): Derived {
+export function derive(c: CoreState, withOrm = true): Derived {
   const ax = axialShape(c);
-  return { orm: orm(c), axial: ax.shape, ao: ax.offset, zones: zonePowers(c), tilt: radialTilt(c) };
+  return { orm: withOrm ? orm(c) : c.derived.orm, axial: ax.shape, ao: ax.offset, zones: zonePowers(c), tilt: radialTilt(c) };
 }
 
 // ---------------------------------------------------------------- Starting states
@@ -515,6 +556,9 @@ function emptyCore(design: CoreDesign, pos: number[], cond: Conditions): CoreSta
     shape: { phi: fill(1), power: fill(1), lambda: 1, sa: fill(1), nf: fill(1) },
     shapeClock: 0,
     poisonClock: 0,
+    ormClock: 0,
+    nodeClock: 0,
+    drho: 0,
     rho: 0,
     rhoBias: 0,
     period: Infinity,
@@ -532,11 +576,11 @@ function emptyCore(design: CoreDesign, pos: number[], cond: Conditions): CoreSta
  */
 function symmetrise(c: CoreState): void {
   for (let k = 0; k < AXIAL_NODES; k++) {
-    for (let z = 0; z < ZONES; z++) {
-      const o = opposite(z);
+    for (let z = 0; z < CELLS; z++) {
+      const o = oppositeCell(z);
       if (o < z) continue;
-      const i = k * ZONES + z;
-      const j = k * ZONES + o;
+      const i = k * CELLS + z;
+      const j = k * CELLS + o;
       for (const arr of [c.fuel, c.graphite, c.coolant, c.void]) arr[i] = arr[j] = (arr[i]! + arr[j]!) / 2;
       const a = c.poisons[i]!;
       const b = c.poisons[j]!;
@@ -549,10 +593,10 @@ const HISTORY_PASSES = 6;
 
 /** A node's power relative to the mean of its axial level. */
 function radialShare(c: CoreState, i: number): number {
-  const k = Math.floor(i / ZONES);
+  const k = Math.floor(i / CELLS);
   let sum = 0;
-  for (let z = 0; z < ZONES; z++) sum += c.shape.power[k * ZONES + z]!;
-  return sum > 0 ? (c.shape.power[i]! * ZONES) / sum : 1;
+  for (let z = 0; z < CELLS; z++) sum += c.shape.power[k * CELLS + z]!;
+  return sum > 0 ? (c.shape.power[i]! * CELLS) / sum : 1;
 }
 
 /** Bring temperatures, void, poisons and the shape to equilibrium for the core's rods (fixed power). */
@@ -587,7 +631,7 @@ function equilibrate(c: CoreState, kinf: number, cond: Conditions, iterations = 
       if (cond.poisons === 'equilibrium' || (typeof cond.poisons === 'object' && it < HISTORY_PASSES)) {
         const eq =
           typeof cond.poisons === 'object'
-            ? historyPoisons(cond.poisons, cond.poisons.uniform ? 1 : cond.poisons.axial ? cond.poisons.axial[Math.floor(i / ZONES)]! * radialShare(c, i) : c.shape.power[i]!)
+            ? historyPoisons(cond.poisons, cond.poisons.uniform ? 1 : cond.poisons.axial ? cond.poisons.axial[Math.floor(i / CELLS)]! * radialShare(c, i) : c.shape.power[i]!)
             : equilibriumPoisons(cond.power * c.shape.power[i]!);
         const p = c.poisons[i]!;
         p.iodine += (eq.iodine - p.iodine) * w;

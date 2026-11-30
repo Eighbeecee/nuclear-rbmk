@@ -1,5 +1,5 @@
 import type { Series } from './history';
-import type { Frame, FromSim, ModelMeta, ToSim } from './protocol';
+import type { AttachPort, Frame, FromSim, ModelMeta, ToSim } from './protocol';
 import type { InitialCondition, InputValue, Snapshot } from './types';
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void };
@@ -10,11 +10,34 @@ export interface ClientOptions {
    * with the same session shares one simulation (multi-monitor use).
    */
   session?: string;
+  /**
+   * Talk to a simulation somewhere else instead of starting a worker: a
+   * shared-session joiner reaches the host's plant this way.
+   */
+  port?: ClientPort;
+  /**
+   * Checked before each message is sent: return a reason to refuse it (the
+   * reason goes to the error listeners). Shared sessions use it to stop a
+   * joiner operating controls they do not hold; the host enforces it too.
+   */
+  gate?: (msg: ToSim) => string | null;
+}
+
+/** A simulation reached through something other than a worker. */
+export interface ClientPort {
+  postMessage(msg: ToSim): void;
+  /** Register the handler for messages from the simulation (called once). */
+  listen(fn: (msg: FromSim) => void): void;
 }
 
 /** UI-side handle to the simulation worker. */
 export class SimClient {
   private readonly port: { postMessage(msg: ToSim): void };
+  /** The worker or shared-worker port, for attaching extra ports (shared sessions). */
+  private readonly raw: Worker | MessagePort | undefined;
+  private readonly gate: ((msg: ToSim) => string | null) | undefined;
+  /** True when the simulation runs on another computer (a shared-session joiner). */
+  readonly remote: boolean;
   private nextReqId = 1;
   private readonly pending = new Map<number, Pending>();
   private readonly frameListeners = new Set<(f: Frame) => void>();
@@ -40,7 +63,14 @@ export class SimClient {
       this.dispatch(e.data);
     };
 
-    if (options.session && typeof SharedWorker !== 'undefined') {
+    this.gate = options.gate;
+    this.remote = Boolean(options.port);
+    if (options.port) {
+      this.port = options.port;
+      this.raw = undefined;
+      this.shared = false;
+      options.port.listen((data) => onMessage({ data } as MessageEvent<FromSim>));
+    } else if (options.session && typeof SharedWorker !== 'undefined') {
       const sw = new SharedWorker(new URL('./sharedWorker.ts', import.meta.url), {
         type: 'module',
         name: `unit1-${options.session}`,
@@ -49,6 +79,7 @@ export class SimClient {
       sw.port.onmessage = onMessage;
       sw.port.start();
       this.port = sw.port;
+      this.raw = sw.port;
       this.shared = true;
       addEventListener('pagehide', () => sw.port.postMessage({ type: 'bye' } satisfies ToSim));
     } else {
@@ -56,6 +87,7 @@ export class SimClient {
       w.onerror = (e) => rejectReady(new Error(e.message || 'Simulation worker failed to start'));
       w.onmessage = onMessage;
       this.port = w;
+      this.raw = w;
       this.shared = false;
     }
   }
@@ -100,15 +132,44 @@ export class SimClient {
     return this.request<void>((reqId) => ({ type: 'load', reqId, snapshot }));
   }
 
+  /** Name this window's person in the event log (shared sessions); '' stops it. */
+  identify(name: string): void {
+    this.send({ type: 'identify', name });
+  }
+
+  /**
+   * Open one more port on this window's simulation (for a shared-session
+   * peer). Only for a local simulation.
+   */
+  attachPort(): MessagePort {
+    if (!this.raw) throw new Error('Only a local simulation can take extra ports');
+    const ch = new MessageChannel();
+    this.raw.postMessage({ type: 'attach' } satisfies AttachPort, [ch.port2]);
+    return ch.port1;
+  }
+
+  /** Refuse locally anything the gate refuses (the reason goes to the error listeners). */
+  refusal(msg: ToSim): string | null {
+    return this.gate?.(msg) ?? null;
+  }
+
   private send(msg: ToSim): void {
+    const reason = this.refusal(msg);
+    if (reason) {
+      for (const fn of this.errorListeners) fn(reason);
+      return;
+    }
     this.port.postMessage(msg);
   }
 
   private request<T>(build: (reqId: number) => ToSim): Promise<T> {
     const reqId = this.nextReqId++;
     return new Promise<T>((resolve, reject) => {
+      const msg = build(reqId);
+      const reason = this.refusal(msg);
+      if (reason) return reject(new Error(reason));
       this.pending.set(reqId, { resolve: resolve as (v: unknown) => void, reject });
-      this.send(build(reqId));
+      this.port.postMessage(msg);
     });
   }
 

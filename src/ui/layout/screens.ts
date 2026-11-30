@@ -265,14 +265,26 @@ export const SCREENS: Screen[] = [
         widgets: [
           { kind: 'lamp', tag: 'AZ5.ACTIVE', on: 'AZ-5 ACTIVE', off: 'AZ-5 clear', bad: true },
           { kind: 'value', tag: 'AZ5.CAUSE' },
-          { kind: 'value', tag: 'CORE.PEAK_POWER' },
-          { kind: 'value', tag: 'CORE.DAMAGE' },
+
           { kind: 'value', tag: 'TRIP.SIGNALS' },
           { kind: 'button', input: 'AZ5.MANUAL', label: 'AZ-5', style: 'danger' },
           { kind: 'button', input: 'AZ5.RESET', label: 'AZ-5 reset', style: 'primary' },
           { kind: 'lamp', tag: 'AZ.COCKED', on: 'Emergency rods cocked', off: 'Emergency rods not cocked' },
           { kind: 'button', input: 'AZ.COCK', label: 'Cock emergency rods', style: 'primary' },
           { kind: 'note', text: 'AZ-5 trips on excess power (110 %), a period under 20 s, drum level under 20 % or over 80 %, drum pressure over 7.7 MPa, fewer than two pumps on a loop at power, loss of both turbines above 10 % power, and ECCS. It resets only when no signal remains; then cock the emergency rods before withdrawing any rod.' },
+        ],
+      },
+      {
+        title: 'Fuel and channel integrity',
+        widgets: [
+          { kind: 'value', tag: 'CORE.DAMAGE', big: true },
+          { kind: 'value', tag: 'CORE.CLAD.MAX', warn: [0, 600], alarm: [0, 1000] },
+          { kind: 'value', tag: 'CORE.ENTHALPY', warn: [0, 450], alarm: [0, 600] },
+          { kind: 'value', tag: 'CORE.DRYOUT', warn: [0, 0] },
+          { kind: 'value', tag: 'CORE.CLAD.FAILED', alarm: [0, 0] },
+          { kind: 'value', tag: 'CHANNELS.RUPTURED', alarm: [0, 0] },
+          { kind: 'value', tag: 'CORE.PEAK_POWER' },
+          { kind: 'note', text: 'Hottest channel in each node. Dryout (steam quality above the critical quality) lets the cladding heat; cladding fails above 1200 °C or 600 J/g of fuel enthalpy; fuel fragments above 960 J/g and ruptures its channels. A ruptured channel trips AZ-5; more than three overpressure the reactor space and destroy the core.' },
         ],
       },
       {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SimEngine } from '../src/engine/engine';
 import { INITIAL_CONDITIONS } from '../src/engine/types';
-import { CHANNEL_PRESSURE, ROD_COUNT, ZONES, type CoreDesign } from '../src/sim/params';
+import { AXIAL_NODES, CELLS, CHANNEL_PRESSURE, ROD_COUNT, ZONES, type CoreDesign } from '../src/sim/params';
 import { createUnit2Model, type Unit2State } from '../src/sim/rbmk';
 
 import { baseKinf, buildCore, crossSections, type CoreState, reactivityBreakdown, stepCore, stepRods } from '../src/sim/rbmk/core';
@@ -37,25 +37,29 @@ describe('core layout', () => {
   });
 
   it('places absorber, displacer and water along a rod as designed', () => {
-    const abs = new Float64Array(16);
-    const water = new Float64Array(16);
-    // 1986 rod fully withdrawn: water in the bottom 1.25 m (nodes 0–2) and the top 1.25 m.
+    const N = AXIAL_NODES;
+    const abs = new Float64Array(N);
+    const water = new Float64Array(N);
+    // 1986 rod fully withdrawn: water in the bottom 1.25 m and the top 1.25 m.
     rodProfile('RR', 0, '1986', abs, water);
     expect(abs.reduce((a, b) => a + b, 0)).toBe(0);
     expect(water[0]).toBeCloseTo(1, 6);
-    expect(water[15]).toBeCloseTo(1, 6);
-    expect(water[7]).toBe(0);
+    expect(water[N - 1]).toBeCloseTo(1, 6);
+    expect(water[N / 2]).toBe(0);
+    const dz = 7 / N;
+    expect(water.reduce((a, b) => a + b, 0) * dz).toBeCloseTo(2.5, 6);
     // The upgraded displacer reaches the bottom.
     rodProfile('RR', 0, 'upgrade', abs, water);
     expect(water[0]).toBe(0);
     // Fully inserted: absorber over the bottom 6.2 m.
     rodProfile('RR', 7, 'upgrade', abs, water);
     expect(abs[0]).toBeCloseTo(1, 6);
-    expect(abs[15]).toBe(0);
-    // USP from below.
+    expect(abs[N - 1]).toBe(0);
+    expect(abs.reduce((a, b) => a + b, 0) * dz).toBeCloseTo(6.2, 6);
+    // USP from below: 3.5 m, the bottom half of the core.
     rodProfile('USP', 3.5, 'upgrade', abs, water);
-    expect(abs.slice(0, 8).every((a) => a > 0.99)).toBe(true);
-    expect(abs[12]).toBe(0);
+    expect(abs.slice(0, N / 2).every((a) => a > 0.99)).toBe(true);
+    expect(abs[(3 * N) / 4]).toBe(0);
   });
 });
 
@@ -66,11 +70,15 @@ describe('nodal shape', () => {
     const s = solveShape(sa, nf);
     expect(1 / s.lambda).toBeGreaterThan(0.97);
     expect(1 / s.lambda).toBeLessThan(0.995);
-    const mid = 8 * ZONES;
-    for (let z = 1; z < 4; z++) expect(s.power[mid + z]).toBeCloseTo(s.power[mid]!, 6);
-    for (let z = 5; z < 12; z++) expect(s.power[mid + z]).toBeCloseTo(s.power[mid + 4]!, 6);
+    // Cells of the same ring see the same flux (cell 2z is zone z's inner half, 2z + 1 its outer half).
+    const mid = (AXIAL_NODES / 2) * CELLS;
+    for (const ring of [0, 1, 8, 9]) for (let z = ring < 8 ? 1 : 5; z < (ring < 8 ? 4 : 12); z++) expect(s.power[mid + 2 * z + (ring % 2)]).toBeCloseTo(s.power[mid + ring]!, 6);
+    // Power falls from the centre outwards.
+    expect(s.power[mid]!).toBeGreaterThan(s.power[mid + 1]!);
+    expect(s.power[mid + 1]!).toBeGreaterThan(s.power[mid + 8]!);
+    expect(s.power[mid + 8]!).toBeGreaterThan(s.power[mid + 9]!);
     // Axially symmetric too.
-    expect(s.power[2 * ZONES]).toBeCloseTo(s.power[13 * ZONES]!, 6);
+    expect(s.power[2 * CELLS]).toBeCloseTo(s.power[(AXIAL_NODES - 3) * CELLS]!, 6);
   });
 
   it('predicts small changes by perturbation within a few percent of a full solve', () => {
@@ -143,7 +151,7 @@ describe('core physics', () => {
       const c = buildCore(design, { power: 0.05, pressure: CHANNEL_PRESSURE, poisons: 'equilibrium' }, 0);
       for (const r of RODS) if (r.kind !== 'USP' && !REFERENCE_DEEP_RODS.has(r.i)) c.rods.pos[r.i] = 0;
       for (const r of RODS) if (r.kind === 'USP') c.rods.pos[r.i] = 0;
-      for (let k = 8; k < 16; k++) for (let z = 0; z < ZONES; z++) c.poisons[k * ZONES + z]!.xenon *= 10;
+      for (let k = AXIAL_NODES / 2; k < AXIAL_NODES; k++) for (let z = 0; z < CELLS; z++) c.poisons[k * CELLS + z]!.xenon *= 10;
       const rho0 = staticRho(c);
       for (const r of RODS) if (r.kind !== 'USP' && !REFERENCE_DEEP_RODS.has(r.i)) c.rods.pos[r.i] = 0.6;
       const rho1 = staticRho(c);
@@ -167,7 +175,7 @@ describe('core physics', () => {
     expect(worth).toBeLessThan(-15);
     expect(worth).toBeGreaterThan(-200);
     // Fixed-shape comparison at the same total: zone 5 drops relative to its opposite (zone 9).
-    const z = (k: number) => Array.from({ length: 16 }, (_, j) => s.power[j * ZONES + k]!).reduce((a, b) => a + b, 0);
+    const z = (k: number) => Array.from({ length: AXIAL_NODES }, (_, j) => s.power[j * CELLS + 2 * k]! + s.power[j * CELLS + 2 * k + 1]!).reduce((a, b) => a + b, 0);
     expect(z(5) / z(9)).toBeLessThan(before[5]! / before[9]!);
   });
 

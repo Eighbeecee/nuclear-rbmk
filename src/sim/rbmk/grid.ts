@@ -102,6 +102,7 @@ export function gridViolations(s: Unit2State): string[] {
   if (c.kinetics.n > 0.05 && c.derived.orm < DESIGNS[c.design].ormLimit) out.push('ORM below limit');
   if (c.kinetics.n > 0.2 && Math.abs(c.derived.ao) > 20) out.push('Axial offset beyond ±20 %');
   if (maxFuelCentreline(c) > 2100) out.push('Fuel centreline above 2100 °C');
+  if (s.damage.dryout?.some(Boolean)) out.push('Fuel channel dryout');
   return out;
 }
 

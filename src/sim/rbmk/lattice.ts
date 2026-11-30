@@ -14,7 +14,7 @@
  * spread out within the zone; the rest are manual rods (RR) in 8 groups by
  * core sector.
  */
-import { CORE_RADIUS, ROD_COUNT, ZONES } from '../params';
+import { CELLS, CORE_RADIUS, ROD_COUNT, ZONES } from '../params';
 
 export type RodKind = 'RR' | 'AR' | 'LAR' | 'USP' | 'AZ';
 
@@ -155,6 +155,49 @@ export const rodZones = (i: number): [number, number][] => (i === CENTRE_ROD ? [
 export const RODS_PER_ZONE: readonly number[] = Array.from({ length: ZONES }, (_, z) =>
   RODS.reduce((n, r) => n + (rodZones(r.i).find(([q]) => q === z)?.[1] ?? 0), 0),
 );
+
+// ---------------------------------------------------------------- Mesh cells
+
+/**
+ * The nodal mesh splits each control zone into an inner and an outer half of
+ * equal area: cell 2z is zone z's inner half, 2z + 1 its outer half. Every
+ * cell is an annular sector (r0–r1, a0–a1).
+ */
+export const SPLIT_INNER = INNER_RADIUS / Math.SQRT2;
+export const SPLIT_OUTER = Math.sqrt((CORE_RADIUS ** 2 + INNER_RADIUS ** 2) / 2);
+export const CELL_AREA = ZONE_AREA / 2;
+export const cellZone = (c: number) => c >> 1;
+export const oppositeCell = (c: number) => 2 * oppositeZone(c >> 1) + (c & 1);
+/** Cell of a point in zone `zone`. */
+export const cellOf = (zone: number, x: number, y: number) => 2 * zone + (Math.hypot(x, y) >= (zone < 4 ? SPLIT_INNER : SPLIT_OUTER) ? 1 : 0);
+
+export interface CellGeometry {
+  r0: number;
+  r1: number;
+  a0: number;
+  a1: number;
+  /** Centroid, m. */
+  x: number;
+  y: number;
+}
+export const CELL_GEOMETRY: readonly CellGeometry[] = Array.from({ length: CELLS }, (_, c) => {
+  const z = cellZone(c);
+  const outer = (c & 1) === 1;
+  const [a0, da] = z < 4 ? [(z * Math.PI) / 2, Math.PI / 2] : [((z - 4) * Math.PI) / 4, Math.PI / 4];
+  const [r0, r1] = z < 4 ? (outer ? [SPLIT_INNER, INNER_RADIUS] : [0, SPLIT_INNER]) : outer ? [SPLIT_OUTER, CORE_RADIUS] : [INNER_RADIUS, SPLIT_OUTER];
+  // Centroid of an annular sector.
+  const rc = ((2 / 3) * (r1 ** 3 - r0 ** 3)) / (r1 ** 2 - r0 ** 2) * (Math.sin(da / 2) / (da / 2));
+  const am = a0 + da / 2;
+  return { r0, r1, a0, a1: a0 + da, x: rc * Math.cos(am), y: rc * Math.sin(am) };
+});
+
+/** The cells a rod's absorber covers, with weights (the centre rod: a quarter of each of the four innermost cells). */
+export const rodCells = (i: number): [number, number][] =>
+  i === CENTRE_ROD ? [0, 1, 2, 3].map((z) => [2 * z, 0.25]) : [[cellOf(RODS[i]!.zone, RODS[i]!.x, RODS[i]!.y), 1]];
+
+/** Effective rods per cell. */
+export const RODS_PER_CELL: readonly number[] = Array.from({ length: CELLS }, (_, c) => RODS.reduce((n, r) => n + (rodCells(r.i).find(([q]) => q === c)?.[1] ?? 0), 0));
+if (RODS_PER_CELL.some((n) => !(n > 0))) throw new Error('Every mesh cell needs at least one rod');
 
 export const RR_GROUPS = 8;
 

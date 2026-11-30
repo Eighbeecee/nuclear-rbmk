@@ -4,6 +4,7 @@ import type { GameState } from '../game/types';
 import type { CirculationState } from './circulation';
 import type { CoreState } from './core';
 import type { ControlState } from './control';
+import type { DamageState } from './damage';
 import type { FeedState } from './feed';
 import type { ProtectionState } from './protection';
 import type { SteamState } from './steam';
@@ -34,7 +35,7 @@ export interface Unit2State {
    */
   rundown: { tg: number; pumps: number[] } | null;
   /** A large power excursion destroys the core and ends the run. */
-  damage: { destroyed: boolean; cause: string; time: number; peakPower: number };
+  damage: DamageState;
   /** Values faults hold (e.g. the position a stuck valve stuck at). */
   faultData: Record<string, number>;
   ann: AnnunciatorState;

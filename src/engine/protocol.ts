@@ -23,7 +23,20 @@ export type ToSim =
   /** Model-specific command (scenarios, faults). */
   | { type: 'command'; name: string; args?: unknown }
   /** A window is closing (multi-window sessions). */
-  | { type: 'bye' };
+  | { type: 'bye' }
+  /**
+   * Name this port's person (shared sessions): their actions are written to the
+   * event log under that name. An empty name stops the labelling.
+   */
+  | { type: 'identify'; name: string };
+
+/**
+ * Sent to a worker, outside the simulation protocol, with a MessagePort to
+ * attach as one more hub port (a shared-session peer, bridged by the host window).
+ */
+export interface AttachPort {
+  type: 'attach';
+}
 
 export interface ModelMeta {
   modelId: string;

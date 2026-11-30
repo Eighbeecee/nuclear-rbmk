@@ -4,7 +4,7 @@
  * with the rods searched to the target reactivity.
  */
 import type { InputValues } from '../../engine/types';
-import { CHANNEL_PRESSURE, type CoreDesign, RATED_THERMAL_MW } from '../params';
+import { AXIAL_NODES, CHANNEL_PRESSURE, type CoreDesign, RATED_THERMAL_MW } from '../params';
 import { REG_AR } from './control';
 import type { PowerHistory, RodPattern } from './core';
 import { plantFromSpec, specOf } from './init';
@@ -23,13 +23,13 @@ import { trippedTurbine } from './turbine';
  */
 /**
  * During the day at half power the upper core ran hotter in xenon than the lower (the
- * regulators sat high and the upper channels boiled), so xenon is weighted from a tenth
+ * regulators sat high and the upper channels boiled), so xenon is weighted from a twentieth
  * of the average at the bottom to nearly twice it at the top, and scaled so the margin
  * matches the documented 6–8 rods.
  */
-const XENON_SCALE = 1.52;
+const XENON_SCALE = 1.2;
 export const HISTORY_1986: PowerHistory = {
-  axial: Array.from({ length: 16 }, (_, k) => XENON_SCALE * (0.1 + (1.8 * k) / 15)),
+  axial: Array.from({ length: AXIAL_NODES }, (_, k) => XENON_SCALE * (0.05 + (1.9 * k) / (AXIAL_NODES - 1))),
   history: [
     [1, 100],
     [0.85, 0.9],

@@ -93,6 +93,7 @@ export class SimHost<S> {
           break;
         }
         case 'bye':
+        case 'identify':
           return;
       }
       // State changed: push a fresh frame immediately so the UI feels responsive.
@@ -101,6 +102,11 @@ export class SimHost<S> {
       const reqId = 'reqId' in msg ? msg.reqId : undefined;
       this.post({ type: 'error', reqId, message: err instanceof Error ? err.message : String(err) });
     }
+  }
+
+  /** Add a line to the event log (sent with the next frame). */
+  note(text: string): void {
+    this.pendingEvents.push({ kind: 'message', text });
   }
 
   /** Called periodically by the transport with a monotonic wall clock in ms. */

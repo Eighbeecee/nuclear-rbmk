@@ -184,6 +184,7 @@ describe('SKALA', () => {
     p.e.setInput('ROD.IN', true);
     p.run(3);
     p.e.setInput('ROD.IN', false);
+    p.run(2.5); // the live margin is recomputed every 2 s
     expect(p.tag('ROD.ORM.LIVE')).toBeGreaterThan(orm0 + 3);
     expect(p.tag('ROD.ORM')).toBe(orm0);
     p.press('ORM.REQUEST');

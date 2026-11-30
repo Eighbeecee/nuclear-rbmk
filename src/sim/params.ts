@@ -31,8 +31,13 @@ export const KINETICS_SUBSTEP = 0.005;
 export const CORE_RADIUS = 5.9;
 export const CORE_HEIGHT = 7;
 /** Axial nodes (bottom to top) and radial zones (inner ring of 4, outer ring of 8, equal areas). */
-export const AXIAL_NODES = 16;
+export const AXIAL_NODES = 24;
+/** Control zones (the local regulators' zones, the displays and the zone tags). */
 export const ZONES = 12;
+/** Radial cells of the nodal mesh per axial level: each control zone split into an inner and an outer half of equal area. */
+export const CELLS = 2 * ZONES;
+/** Axial levels shown on the displays (pairs of nodes averaged; the CORE.AXIAL tag). */
+export const AXIAL_DISPLAY = AXIAL_NODES / 2;
 /** Fuel channels and control rods. */
 export const FUEL_CHANNELS = 1661;
 export const ROD_COUNT = 211;
@@ -288,8 +293,3 @@ export const ECCS_FLOW = 150;
 export const ECCS_TEMP = 40;
 export const ECCS_LEVEL = 10;
 export const ECCS_PRESSURE = 6;
-
-// ---------------------------------------------------------------- Core damage (R7)
-
-/** Peak fuel centreline temperature at which fuel fragments and channels rupture, °C. */
-export const DAMAGE_FUEL_TEMP = 2800;

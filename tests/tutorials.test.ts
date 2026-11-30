@@ -64,11 +64,11 @@ describe('tutorials', () => {
     t.next();
     t.e.setInput('ROD.GROUP', 9);
     expect(t.run(2, () => t.step() >= 2)).toBe(true);
-    // All manual rods together while far from critical; near it (power up tenfold), one group at a time in short pulls.
+    // All manual rods together while far from critical; near it (power up fourfold), one group at a time in short pulls.
     const p0 = t.tag('NI.POWER.PCT');
     for (let k = 0; k < 1500 && t.step() === 2; k++) {
       const per = t.tag('NI.PERIOD.S');
-      const near = t.tag('NI.POWER.PCT') > 10 * p0;
+      const near = t.tag('NI.POWER.PCT') > 4 * p0;
       if (near) {
         // Up to four rods from different zones, refreshed as they come fully out.
         const pos = t.s().core.rods.pos;

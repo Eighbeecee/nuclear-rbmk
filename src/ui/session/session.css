@@ -1,0 +1,48 @@
+/* ---------------------------------------------------------------- Shared sessions (crew panel, join screen) */
+.crew-btn { white-space: nowrap; max-width: 30ch; overflow: hidden; text-overflow: ellipsis; }
+.crew-btn.on { background: var(--panel-2); color: var(--text); border-color: var(--ok); font-weight: 500; }
+.crew-btn.lost { border-color: var(--alarm); color: var(--alarm); }
+.crew-dialog { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 18px 22px; max-width: 620px; width: 100%; max-height: 90vh; overflow: auto; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5); display: flex; flex-direction: column; gap: 12px; }
+.crew-head { display: flex; align-items: center; justify-content: space-between; }
+.crew-dialog h2 { margin: 0; font-size: 17px; }
+.crew-dialog h3 { margin: 0 0 8px; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.crew-body { display: flex; flex-direction: column; gap: 14px; }
+.crew-dialog label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.crew-dialog small { color: var(--muted); font-size: 12px; }
+.crew-input { background: var(--panel-2); border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; color: var(--text); width: 100%; }
+.crew-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.crew-code { font-family: var(--mono); font-size: 11px; word-break: break-all; resize: vertical; }
+.crew-room-input { font-family: var(--mono); font-size: 18px; letter-spacing: 0.15em; text-transform: uppercase; max-width: 12ch; }
+.crew-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.crew-row label { flex: 0 1 auto; }
+.crew-section { border-top: 1px solid var(--border); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.crew-intro { margin: 0; color: var(--text); line-height: 1.5; }
+.crew-status { margin: 0; color: var(--accent); font-size: 13px; min-height: 1.4em; }
+.crew-error { color: var(--alarm); font-size: 12px; }
+.crew-room { display: flex; align-items: baseline; gap: 12px; }
+.crew-room span { color: var(--muted); font-size: 12px; }
+.crew-room b { font-family: var(--mono); font-size: 28px; letter-spacing: 0.12em; color: var(--accent); }
+.crew-person { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel-2); }
+.crew-person.waiting { border-color: var(--accent); }
+.crew-person.away { opacity: 0.6; }
+.crew-who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.crew-who span { color: var(--muted); font-size: 12px; }
+.crew-areas { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.crew-dialog .crew-check { flex-direction: row; align-items: center; gap: 6px; color: var(--text); font-size: 13px; cursor: pointer; }
+.crew-empty { margin: 0; color: var(--muted); font-size: 13px; }
+.crew-settings summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+.crew-settings[open] { display: flex; flex-direction: column; gap: 10px; }
+.crew-danger { border-color: var(--alarm); color: var(--alarm); }
+.crew-join { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px; }
+.crew-join .crew-dialog { max-height: none; }
+.crew-banner { position: fixed; top: 0; left: 50%; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 0 0 8px 8px; font-weight: 600; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4); max-width: calc(100vw - 32px); flex-wrap: wrap; }
+.crew-banner.warn { background: var(--warn); color: #1a1300; }
+.crew-banner.error { background: var(--alarm); color: #fff; }
+/* Controls this person does not hold (joiners). */
+.crew-locked { opacity: 0.45; filter: saturate(0.4); pointer-events: none; }
+.crew-joiner .sup-only { display: none; }
+.hdr-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+@media (max-width: 640px) {
+  .crew-dialog { padding: 14px 16px; }
+  .crew-room b { font-size: 22px; }
+}

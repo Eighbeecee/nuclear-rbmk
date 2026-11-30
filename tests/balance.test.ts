@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { TagValues } from '../src/engine/types';
-import { AXIAL_NODES, CHANNEL_PRESSURE, type CoreDesign, DESIGNS, ZONES } from '../src/sim/params';
+import { AXIAL_NODES, CHANNEL_PRESSURE, type CoreDesign, DESIGNS, CELLS } from '../src/sim/params';
 import { baseKinf, buildCore, crossSections, reactivityBreakdown } from '../src/sim/rbmk/core';
 import { plantInit } from '../src/sim/rbmk/init';
 import { solveShape } from '../src/sim/rbmk/nodal';
@@ -57,7 +57,7 @@ describe('key numbers at full power', () => {
 describe('reactivity effects', () => {
   const fullVoiding = (d: CoreDesign) => {
     const c = plantInit('power-100', d).state.core;
-    const xs = { sa: new Float64Array(AXIAL_NODES * ZONES), nf: new Float64Array(AXIAL_NODES * ZONES) };
+    const xs = { sa: new Float64Array(AXIAL_NODES * CELLS), nf: new Float64Array(AXIAL_NODES * CELLS) };
     const rho = () => {
       crossSections(c, baseKinf(d), xs);
       return 1 - solveShape(xs.sa, xs.nf, c.shape, 1e-10).lambda;

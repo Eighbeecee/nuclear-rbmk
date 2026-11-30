@@ -5,14 +5,14 @@
  * slip ratio. Each half of the core is fed by its own loop (pressure, flow,
  * inlet enthalpy). Void and coolant temperature lag the balance by VOID_TAU.
  */
-import { AXIAL_NODES, CHANNEL_HEAD, SUBCOOLED_BOILING, FEED_TEMP, HALF_RATED_FLOW, RATED_THERMAL_MW, VOID_SLIP, VOID_TAU, ZONES } from '../params';
+import { AXIAL_NODES, CHANNEL_HEAD, SUBCOOLED_BOILING, FEED_TEMP, HALF_RATED_FLOW, RATED_THERMAL_MW, VOID_SLIP, VOID_TAU, CELLS } from '../params';
 import { hL, satP, type Saturation, tFromHL } from '../water/water';
-import { zoneHalf } from './lattice';
+import { cellZone, zoneHalf } from './lattice';
 
 export const H_FEED = hL(FEED_TEMP);
-export const NODE_RATED_MW = RATED_THERMAL_MW / (ZONES * AXIAL_NODES);
-/** Zones per half of the core. */
-export const ZONES_PER_HALF = ZONES / 2;
+export const NODE_RATED_MW = RATED_THERMAL_MW / (CELLS * AXIAL_NODES);
+/** Mesh cells per half of the core. */
+export const CELLS_PER_HALF = CELLS / 2;
 
 /** Boundary conditions from each loop (index 0 = left half / loop 1, 1 = right half / loop 2). */
 export interface ChannelBC {
@@ -53,25 +53,26 @@ export function steadyInlet(pDrum: number, heatMW: number, flow: number): number
 const sats: [Saturation, Saturation] = [{} as Saturation, {} as Saturation];
 
 /**
- * Steady coolant state for the node heat (MW per node, index k·ZONES + z).
+ * Steady coolant state for the node heat (MW per node, index k·CELLS + c).
  * Fills node coolant temperature (°C) and void, and per-half outlet quality.
  */
-export function channelBalance(heatMW: ArrayLike<number>, bc: ChannelBC, tOut: Float64Array, voidOut: Float64Array, quality?: [number, number]): void {
+export function channelBalance(heatMW: ArrayLike<number>, bc: ChannelBC, tOut: Float64Array, voidOut: Float64Array, quality?: [number, number], xOut?: Float64Array): void {
   channelSat(bc.p[0], sats[0]);
   channelSat(bc.p[1], sats[1]);
   if (quality) quality.fill(0);
-  for (let z = 0; z < ZONES; z++) {
-    const half = zoneHalf(z);
+  for (let z = 0; z < CELLS; z++) {
+    const half = zoneHalf(cellZone(z));
     const sat = sats[half];
     const hfg = sat.hg - sat.hf;
-    const flow = Math.max(HALF_RATED_FLOW * 0.005, bc.flow[half]) / ZONES_PER_HALF; // kg/s per zone
+    const flow = Math.max(HALF_RATED_FLOW * 0.005, bc.flow[half]) / CELLS_PER_HALF; // kg/s per cell
     let h = bc.hIn[half];
     for (let k = 0; k < AXIAL_NODES; k++) {
-      const i = k * ZONES + z;
+      const i = k * CELLS + z;
       const q = (heatMW[i]! * 1000) / flow; // kJ/kg across the node
       const hMid = h + q / 2;
       h += q;
       const x = (hMid - sat.hf) / hfg;
+      if (xOut) xOut[i] = x;
       // Subcooled boiling: bubbles form on the fuel before the bulk water saturates, from a
       // departure quality that deepens with the heat flux (a Levy-type profile fit).
       const xd = -SUBCOOLED_BOILING * Math.max(0, heatMW[i]!) / NODE_RATED_MW;
@@ -79,7 +80,7 @@ export function channelBalance(heatMW: ArrayLike<number>, bc: ChannelBC, tOut: F
       tOut[i] = x <= 0 ? Math.min(sat.t, tFromHL(hMid)) : sat.t;
       voidOut[i] = xFlow > 0 ? voidFraction(xFlow, sat) : 0;
     }
-    if (quality) quality[half] += (h - sat.hf) / hfg / ZONES_PER_HALF;
+    if (quality) quality[half] += (h - sat.hf) / hfg / CELLS_PER_HALF;
   }
 }
 

@@ -13,19 +13,19 @@
  *
  * Positions are insertion depths in metres (see params.ts).
  */
-import { ABSORBER_LENGTH, AXIAL_NODES, CORE_HEIGHT, type CoreDesign, DESIGNS, ROD_ABSORBER_SIGMA, ROD_WATER_SIGMA, USP_ABSORBER_SIGMA, USP_LENGTH, ZONES } from '../params';
-import { RODS, RODS_PER_ZONE, rodZones } from './lattice';
+import { ABSORBER_LENGTH, AXIAL_NODES, CORE_HEIGHT, type CoreDesign, DESIGNS, ROD_ABSORBER_SIGMA, ROD_WATER_SIGMA, USP_ABSORBER_SIGMA, USP_LENGTH, CELLS } from '../params';
+import { RODS, RODS_PER_CELL, rodCells } from './lattice';
 
 /** Full travel, m. */
 export const rodTravel = (kind: string) => (kind === 'USP' ? USP_LENGTH : CORE_HEIGHT);
 
 const DZ = CORE_HEIGHT / AXIAL_NODES;
 /**
- * A rod's absorption is shared over its zone: each rod covers its zone's area
- * divided by the zone's rod count, so a zone with every rod in absorbs the
- * same whatever its rod count, and a rod in a sparser zone is worth more.
+ * A rod's absorption is shared over its mesh cell: each rod covers its cell's
+ * area divided by the cell's rod count, so a cell with every rod in absorbs
+ * the same whatever its rod count, and a rod in a sparser cell is worth more.
  */
-const share = (zone: number) => 1 / RODS_PER_ZONE[zone]!;
+const share = (cell: number) => 1 / RODS_PER_CELL[cell]!;
 
 /** Overlap length of [a, b] with [c, d]. */
 const overlap = (a: number, b: number, c: number, d: number) => Math.max(0, Math.min(b, d) - Math.max(a, c));
@@ -95,19 +95,19 @@ function profiles(pos: readonly number[], design: CoreDesign): void {
     cache.pos[r.i] = d;
   }
 }
-/** Zones each rod covers, flattened: entries [ZS[i], ZS[i+1]) of ZZ (zone) and ZW (weight). */
+/** Cells each rod covers, flattened: entries [ZS[i], ZS[i+1]) of ZZ (cell) and ZW (weight). */
 const ZS = new Int32Array(RODS.length + 1);
 const ZZ: number[] = [];
 const ZW: number[] = [];
 RODS.forEach((r, i) => {
   ZS[i] = ZZ.length;
-  for (const [z, w] of rodZones(r.i)) {
+  for (const [z, w] of rodCells(r.i)) {
     ZZ.push(z);
     ZW.push(w);
   }
 });
 ZS[RODS.length] = ZZ.length;
-/** Absorption per unit absorber and water for each rod-zone entry. */
+/** Absorption per unit absorber and water for each rod-cell entry. */
 const ZABS = ZZ.map((z, e) => {
   const r = RODS.find((q) => e >= ZS[q.i]! && e < ZS[q.i + 1]!)!;
   return (r.kind === 'USP' ? USP_ABSORBER_SIGMA : ROD_ABSORBER_SIGMA) * share(z) * ZW[e]!;
@@ -115,7 +115,7 @@ const ZABS = ZZ.map((z, e) => {
 const ZWAT = ZZ.map((z, e) => ROD_WATER_SIGMA * share(z) * ZW[e]!);
 
 /**
- * Σa added by all rods in every node (index k·ZONES + z), and the absorber
+ * Σa added by all rods in every node (index k·CELLS + z), and the absorber
  * fraction of each rod in each node for the ORM.
  */
 export function rodAbsorption(pos: readonly number[], design: CoreDesign, out: Float64Array): void {
@@ -129,7 +129,7 @@ export function rodAbsorption(pos: readonly number[], design: CoreDesign, out: F
       const zone = ZZ[e]!;
       const sAbs = ZABS[e]!;
       const sWater = ZWAT[e]! * wf;
-      for (let k = 0; k < AXIAL_NODES; k++) out[k * ZONES + zone]! += cache.abs[base + k]! * sAbs + cache.water[base + k]! * sWater;
+      for (let k = 0; k < AXIAL_NODES; k++) out[k * CELLS + zone]! += cache.abs[base + k]! * sAbs + cache.water[base + k]! * sWater;
     }
   }
 }
@@ -144,7 +144,7 @@ export function rodAbsorberOnly(pos: readonly number[], design: CoreDesign, out:
     for (let e = ZS[i]!; e < ZS[i + 1]!; e++) {
       const zone = ZZ[e]!;
       const sAbs = ZABS[e]!;
-      for (let k = 0; k < AXIAL_NODES; k++) out[k * ZONES + zone]! += cache.abs[base + k]! * sAbs;
+      for (let k = 0; k < AXIAL_NODES; k++) out[k * CELLS + zone]! += cache.abs[base + k]! * sAbs;
     }
   }
 }
@@ -163,7 +163,7 @@ export function operationalMargin(pos: readonly number[], design: CoreDesign, ph
     let total = 0;
     for (let k = 0; k < AXIAL_NODES; k++) {
       let v = 0;
-      for (let e = ZS[i]!; e < ZS[i + 1]!; e++) v += ZW[e]! * imp[k * ZONES + ZZ[e]!]!;
+      for (let e = ZS[i]!; e < ZS[i + 1]!; e++) v += ZW[e]! * imp[k * CELLS + ZZ[e]!]!;
       rodImp[i * AXIAL_NODES + k] = v;
       total += v;
     }
@@ -182,5 +182,5 @@ export function operationalMargin(pos: readonly number[], design: CoreDesign, ph
   return orm;
 }
 
-const imp = new Float64Array(AXIAL_NODES * ZONES);
+const imp = new Float64Array(AXIAL_NODES * CELLS);
 const rodImp = new Float64Array(RODS.length * AXIAL_NODES);
