@@ -15,6 +15,7 @@ interface ScenarioInfo {
   briefing: string[];
   objectives: string[];
   timeLimit: number | null;
+  debrief?: string[];
 }
 interface FaultInfo {
   id: string;
@@ -78,6 +79,7 @@ export function scenarioWidget(ctx: UiContext): Rendered {
   const active = h('div', { className: 'scn-active' }, h('div', { className: 'scn-head' }, title, badge), clock, briefing, list, result, h('div', { className: 'scn-actions' }, restart, abandon));
   const el = h('div', { className: 'w-scenario' }, empty, active);
   let shownId = '';
+  let resultKey = '';
   return {
     el,
     update() {
@@ -106,11 +108,15 @@ export function scenarioWidget(ctx: UiContext): Rendered {
         }),
       );
       result.hidden = st.status === 'running';
-      if (st.status !== 'running') {
+      const key = `${st.id}|${st.status}|${st.message}`;
+      if (st.status !== 'running' && key !== resultKey) {
+        resultKey = key;
         result.className = `scn-result ${st.status}`;
+        const debrief = info?.debrief ?? [];
         result.replaceChildren(
           h('strong', {}, st.status === 'passed' ? 'Scenario complete.' : `Failed: ${st.message}`),
           st.faults.length ? h('div', {}, `What happened: ${st.faults.join('; ')}.`) : '',
+          debrief.length ? h('details', { className: 'scn-debrief', open: true }, h('summary', {}, 'Debrief'), ...debrief.map((p) => h('p', {}, p))) : '',
         );
       }
     },

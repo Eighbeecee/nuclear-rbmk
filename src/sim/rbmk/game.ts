@@ -1,9 +1,11 @@
-/** Unit 2 game content: scenarios, tutorials, advisor rules, faults and grid mode (filled in from R7). */
+/** Unit 2 game content: scenarios, faults, grid mode, and (from R8) tutorials and advisor rules. */
 import type { GameDefs } from '../game/types';
 import { plantInit } from './init';
 import { readPlant } from './read';
 import type { Unit2State } from './state';
 import { generatorOutput } from './steam';
+import { FAULTS, oneShotFault } from './faults';
+import { SCENARIOS } from './scenarios';
 
 const TYPICAL_DAY: [number, number, number][] = [
   [0, 0.98, 45],
@@ -21,12 +23,13 @@ export const GAME: GameDefs<Unit2State> = {
     const { state, inputs } = plantInit(ic);
     return { state: structuredClone(state), inputs };
   },
-  tripped: (s) => s.az5.active,
+  tripped: (s) => s.az5.active || s.damage.destroyed,
+  oneShotFault,
   tripAllowedIn: [],
-  scenarios: [],
+  scenarios: SCENARIOS,
   tutorials: [],
   advisor: [],
-  faults: [],
+  faults: [...FAULTS],
   grid: {
     profiles: [{ id: 'day', title: 'Typical day', summary: 'One day of ordinary demand.', duration: 24 * 3600, noise: 15, day: TYPICAL_DAY }],
     ratedMWe: 1000,

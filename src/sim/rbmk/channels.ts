@@ -5,7 +5,7 @@
  * slip ratio. Each half of the core is fed by its own loop (pressure, flow,
  * inlet enthalpy). Void and coolant temperature lag the balance by VOID_TAU.
  */
-import { AXIAL_NODES, CHANNEL_HEAD, FEED_TEMP, HALF_RATED_FLOW, RATED_THERMAL_MW, VOID_SLIP, VOID_TAU, ZONES } from '../params';
+import { AXIAL_NODES, CHANNEL_HEAD, SUBCOOLED_BOILING, FEED_TEMP, HALF_RATED_FLOW, RATED_THERMAL_MW, VOID_SLIP, VOID_TAU, ZONES } from '../params';
 import { hL, satP, type Saturation, tFromHL } from '../water/water';
 import { zoneHalf } from './lattice';
 
@@ -72,13 +72,12 @@ export function channelBalance(heatMW: ArrayLike<number>, bc: ChannelBC, tOut: F
       const hMid = h + q / 2;
       h += q;
       const x = (hMid - sat.hf) / hfg;
-      if (x <= 0) {
-        tOut[i] = Math.min(sat.t, tFromHL(hMid));
-        voidOut[i] = 0;
-      } else {
-        tOut[i] = sat.t;
-        voidOut[i] = voidFraction(x, sat);
-      }
+      // Subcooled boiling: bubbles form on the fuel before the bulk water saturates, from a
+      // departure quality that deepens with the heat flux (a Levy-type profile fit).
+      const xd = -SUBCOOLED_BOILING * Math.max(0, heatMW[i]!) / NODE_RATED_MW;
+      const xFlow = xd < -1e-9 ? (x > xd ? x - xd * Math.exp(x / xd - 1) : 0) : Math.max(0, x);
+      tOut[i] = x <= 0 ? Math.min(sat.t, tFromHL(hMid)) : sat.t;
+      voidOut[i] = xFlow > 0 ? voidFraction(xFlow, sat) : 0;
     }
     if (quality) quality[half] += (h - sat.hf) / hfg / ZONES_PER_HALF;
   }

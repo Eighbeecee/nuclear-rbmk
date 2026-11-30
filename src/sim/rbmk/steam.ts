@@ -84,6 +84,8 @@ export interface SteamInputs {
   loadRate: number;
   /** Turbine trip signals from the plant (e.g. AZ-5 interlocks in R4). */
   tripSignals?: (string | undefined)[];
+  /** Load on each generator's own bus while it is off the grid (pumps on a rundown supply), MW. */
+  busLoads?: [number, number];
 }
 
 /** Steam line flow from a drum at `pd` (steam specific volume `vg`) into the header at `ph`, kg/s. */
@@ -158,7 +160,7 @@ export function stepSteam(s: SteamState, drums: [number, number], inp: SteamInpu
   s.flows.turbines = [turbineFlowAt(gv[0], s.header), turbineFlowAt(gv[1], s.header)];
   s.flows.bruk = (s.bruk * BRUK_CAPACITY * s.header) / TG_REF_PRESSURE;
   s.flows.brua = (s.brua * BRUA_CAPACITY * s.header) / TG_REF_PRESSURE;
-  s.turbines.forEach((t, i) => stepTurbineShaft(t, s.flows.turbines[i]!, s.header, dt, emit));
+  s.turbines.forEach((t, i) => stepTurbineShaft(t, s.flows.turbines[i]!, s.header, dt, emit, inp.busLoads?.[i] ?? 0));
 
   // Main safety valves, per drum, with hysteresis.
   drums.forEach((pd, i) => {

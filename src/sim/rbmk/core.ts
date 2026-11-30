@@ -21,6 +21,7 @@ import {
   DOPPLER_COEFF,
   FUEL_CENTRELINE_FACTOR,
   FUEL_DT_RATED,
+  DIRECT_COOLANT_HEAT,
   FUEL_TAU,
   GAMMA_PM,
   GRAPHITE_COEFF,
@@ -53,6 +54,7 @@ const SHAPE_INTERVAL = 0.5;
 const SHAPE_RHO_TRIGGER = 1e-3;
 /** Poisons are advanced in steps of this length. */
 const POISON_INTERVAL = 1;
+
 
 const XE_EQ_100 = equilibriumXenon(1);
 const SM_EQ = GAMMA_PM / SM_BURNOUT_100;
@@ -167,9 +169,15 @@ function nodeHeat(c: CoreState, out: Float64Array): void {
   for (let i = 0; i < NODES; i++) out[i] = thermal * c.shape.power[i]! * NODE_RATED_MW;
 }
 
-/** Node heat to the coolant, MW, from the fuel-to-coolant temperature difference (so fuel heat storage delays it). */
+/**
+ * Node heat to the coolant, MW: mostly through the fuel (from the fuel-to-coolant
+ * temperature difference, so fuel heat storage delays it), and a small share
+ * deposited directly by gamma rays and neutron slowing-down, which follows power at once.
+ */
 function heatFromFuel(c: CoreState, out: Float64Array): void {
-  for (let i = 0; i < NODES; i++) out[i] = Math.max(0, (c.fuel[i]! - c.coolant[i]!) / FUEL_DT_RATED) * NODE_RATED_MW;
+  const f = DIRECT_COOLANT_HEAT;
+  const direct = thermalPower(c) * f * NODE_RATED_MW;
+  for (let i = 0; i < NODES; i++) out[i] = (1 - f) * Math.max(0, (c.fuel[i]! - c.coolant[i]!) / FUEL_DT_RATED) * NODE_RATED_MW + direct * c.shape.power[i]!;
 }
 
 /** Sum node heat and void by half of the core. */
@@ -438,13 +446,40 @@ export const referencePattern =
 /** Insertion variable of the reference 100 % state (0: only the reference deep rods are in). */
 const CALIBRATION_X: Record<CoreDesign, number> = { '1986': 0, upgrade: 0 };
 
+/**
+ * A power history before the start, oldest first: [fraction of rated, hours]
+ * segments, beginning from equilibrium at the first segment's power. Poisons
+ * and decay heat follow it (each node scaled by its present relative power).
+ */
+export interface PowerHistory {
+  history: [number, number][];
+  /** Relative power of each axial level (bottom first) during the history, if not the present shape. */
+  axial?: number[];
+  /** The history ran with a flat power shape (e.g. a shutdown core, whose present shape says nothing of it). */
+  uniform?: boolean;
+}
+
+/** Poisons at the end of a power history, for a node at `factor` times the core average. */
+export function historyPoisons(h: PowerHistory, factor = 1): PoisonState {
+  const p = equilibriumPoisons(h.history[0]![0] * factor);
+  for (const [power, hours] of h.history) stepPoisons(p, power * factor, hours * 3600);
+  return p;
+}
+
+/** Decay heat at the end of a power history. */
+export function historyDecayHeat(h: PowerHistory): DecayHeatState {
+  const d = equilibriumDecayHeat(h.history[0]![0]);
+  for (const [power, hours] of h.history) stepDecayHeat(d, power, hours * 3600);
+  return d;
+}
+
 export interface Conditions {
   /** Fission power fraction for temperatures and poisons. */
   power: number;
   /** Drum pressure, MPa (the loops are saturated at the drums). */
   pressure: number;
-  /** Poisons: equilibrium at `power`, or long after shutdown. */
-  poisons: 'equilibrium' | 'shutdown';
+  /** Poisons: equilibrium at `power`, long after shutdown, or after a power history. */
+  poisons: 'equilibrium' | 'shutdown' | PowerHistory;
   /** Loop flow per half, kg/s (default rated). */
   flow?: number;
   /** Other heat into each half's loop, MW (pump heat less cooldown), for the steady feedwater balance. */
@@ -467,13 +502,16 @@ function emptyCore(design: CoreDesign, pos: number[], cond: Conditions): CoreSta
   return {
     design,
     kinetics: kineticsEquilibrium(Math.max(cond.power, 1e-12)),
-    decay: cond.power > 0.001 ? equilibriumDecayHeat(cond.power) : decayHeatAfterShutdown(1, 3 * 86400),
+    decay:
+      typeof cond.poisons === 'object' ? historyDecayHeat(cond.poisons) : cond.power > 0.001 ? equilibriumDecayHeat(cond.power) : decayHeatAfterShutdown(1, 3 * 86400),
     rods: { pos: [...pos], motion: new Array<number>(RODS.length).fill(0) },
     fuel: fill(t),
     graphite: fill(t),
     coolant: fill(t),
     void: fill(0),
-    poisons: Array.from({ length: NODES }, () => (cond.poisons === 'equilibrium' ? equilibriumPoisons(cond.power) : shutdownPoisons())),
+    poisons: Array.from({ length: NODES }, () =>
+      typeof cond.poisons === 'object' ? historyPoisons(cond.poisons) : cond.poisons === 'equilibrium' ? equilibriumPoisons(cond.power) : shutdownPoisons(),
+    ),
     shape: { phi: fill(1), power: fill(1), lambda: 1, sa: fill(1), nf: fill(1) },
     shapeClock: 0,
     poisonClock: 0,
@@ -507,6 +545,16 @@ function symmetrise(c: CoreState): void {
   }
 }
 
+const HISTORY_PASSES = 6;
+
+/** A node's power relative to the mean of its axial level. */
+function radialShare(c: CoreState, i: number): number {
+  const k = Math.floor(i / ZONES);
+  let sum = 0;
+  for (let z = 0; z < ZONES; z++) sum += c.shape.power[k * ZONES + z]!;
+  return sum > 0 ? (c.shape.power[i]! * ZONES) / sum : 1;
+}
+
 /** Bring temperatures, void, poisons and the shape to equilibrium for the core's rods (fixed power). */
 function equilibrate(c: CoreState, kinf: number, cond: Conditions, iterations = 40, relax = 0.7): void {
   let prev: number[] | undefined;
@@ -534,8 +582,13 @@ function equilibrate(c: CoreState, kinf: number, cond: Conditions, iterations = 
       const q = rel * c.shape.power[i]!;
       c.fuel[i] = c.fuel[i]! + (c.coolant[i]! + q * FUEL_DT_RATED - c.fuel[i]!) * w;
       c.graphite[i] = c.graphite[i]! + (c.coolant[i]! + q * GRAPHITE_DT_RATED - c.graphite[i]!) * w;
-      if (cond.poisons === 'equilibrium') {
-        const eq = equilibriumPoisons(cond.power * c.shape.power[i]!);
+      // A history's poisons follow the shape for the first few passes only, then stay fixed: they
+      // were made by the earlier power distribution, and following the present one oscillates.
+      if (cond.poisons === 'equilibrium' || (typeof cond.poisons === 'object' && it < HISTORY_PASSES)) {
+        const eq =
+          typeof cond.poisons === 'object'
+            ? historyPoisons(cond.poisons, cond.poisons.uniform ? 1 : cond.poisons.axial ? cond.poisons.axial[Math.floor(i / ZONES)]! * radialShare(c, i) : c.shape.power[i]!)
+            : equilibriumPoisons(cond.power * c.shape.power[i]!);
         const p = c.poisons[i]!;
         p.iodine += (eq.iodine - p.iodine) * w;
         p.xenon += (eq.xenon - p.xenon) * w;

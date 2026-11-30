@@ -182,6 +182,7 @@ export const SCREENS: Screen[] = [
           { kind: 'button', input: 'AZ.COCK', label: 'Cock emergency rods', style: 'primary' },
         ],
       },
+      { title: 'Rod positions', span: 3, widgets: [{ kind: 'rodDials' }] },
     ],
   },
   {
@@ -197,6 +198,8 @@ export const SCREENS: Screen[] = [
           { kind: 'switch', input: 'COOLDOWN.RUN' },
           { kind: 'value', tag: 'COOLDOWN.MW' },
           { kind: 'value', tag: 'PUMPS.MW' },
+          { kind: 'lamp', tag: 'RUNDOWN.ACTIVE', on: 'Pumps 3, 4, 7, 8 on turbine 2 rundown', off: 'All pumps on the station supply' },
+          { kind: 'value', tag: 'RUNDOWN.FREQ' },
           { kind: 'note', text: 'The cooldown (purification and shutdown cooling) circuit removes heat in proportion to the loop temperature above 40 °C, up to 60 MW. Main circulation pumps add their own heat, about 5.5 MW each.' },
         ],
       },
@@ -260,6 +263,8 @@ export const SCREENS: Screen[] = [
         widgets: [
           { kind: 'lamp', tag: 'AZ5.ACTIVE', on: 'AZ-5 ACTIVE', off: 'AZ-5 clear', bad: true },
           { kind: 'value', tag: 'AZ5.CAUSE' },
+          { kind: 'value', tag: 'CORE.PEAK_POWER' },
+          { kind: 'value', tag: 'CORE.DAMAGE' },
           { kind: 'value', tag: 'TRIP.SIGNALS' },
           { kind: 'button', input: 'AZ5.MANUAL', label: 'AZ-5', style: 'danger' },
           { kind: 'button', input: 'AZ5.RESET', label: 'AZ-5 reset', style: 'primary' },

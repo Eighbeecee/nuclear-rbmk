@@ -73,6 +73,7 @@ export function gameExtras<S>(defs: GameDefs<S>): Record<string, unknown> {
       briefing: d.briefing,
       objectives: d.objectives.map((o) => o.label),
       timeLimit: d.timeLimit ?? null,
+      debrief: d.debrief ?? [],
     })),
   };
 }

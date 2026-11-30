@@ -10,6 +10,7 @@ import { h, svg } from '../dom';
 import { formatValue } from '../format';
 import type { Widget } from '../layout/types';
 import type { Rendered } from '../modern/widgets';
+import { rodDialPanel, rodLightPanel, zonePowerPanel } from './rbmkDesk';
 
 const NOOP = () => {};
 
@@ -43,6 +44,12 @@ export function retroWidget(w: Widget, ctx: UiContext): Rendered | undefined {
       return pushbutton(w, ctx);
     case 'slider':
       return setpoint(w, ctx);
+    case 'rodMap':
+      return rodLightPanel(ctx);
+    case 'rodDials':
+      return rodDialPanel(ctx);
+    case 'zoneMap':
+      return zonePowerPanel(ctx);
     default:
       return undefined;
   }
@@ -321,7 +328,32 @@ function pushbutton(w: Extract<Widget, { kind: 'button' }>, ctx: UiContext): Ren
   const btn = h('button', { type: 'button', className: `rw-push ${w.style ?? 'normal'}`, ariaLabel: w.label ?? def.label }, cap);
   if (def.kind === 'button') ctx.bindHold(btn, w.input);
   else btn.onclick = () => ctx.set(w.input, !ctx.input(w.input));
+  if (w.style === 'danger' && def.kind === 'button') return guarded(w, def.label, btn);
   const el = h('div', { className: 'rw-button', title: w.input }, plate(w.label ?? def.label), btn);
+  return { el, update: NOOP };
+}
+
+/**
+ * Emergency buttons sit under a hinged clear cover: lift it first (it drops
+ * back after a few seconds), then press. The keyboard shortcut is not guarded.
+ */
+function guarded(w: Extract<Widget, { kind: 'button' }>, label: string, btn: HTMLButtonElement): Rendered {
+  const cover = h('button', { type: 'button', className: 'rw-guard-cover', ariaLabel: `Lift the cover over ${w.label ?? label}`, title: 'Lift the cover' });
+  const well = h('div', { className: 'rw-guard' }, btn, cover);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const close = () => {
+    well.classList.remove('open');
+    btn.tabIndex = -1;
+  };
+  cover.onclick = () => {
+    well.classList.add('open');
+    btn.tabIndex = 0;
+    btn.focus();
+    clearTimeout(timer);
+    timer = setTimeout(close, 6000);
+  };
+  close();
+  const el = h('div', { className: 'rw-button guarded', title: w.input }, plate(w.label ?? label), well);
   return { el, update: NOOP };
 }
 

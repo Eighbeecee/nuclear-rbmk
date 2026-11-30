@@ -1,4 +1,4 @@
-/** Advisor panel: contextual hints from the plant (sim/unit1/advisor.ts), shown above the alarms. */
+/** Advisor panel: contextual hints from the plant (the plant's advisor rules), shown above the alarms. */
 import type { Hint } from '../../sim/game/advisor';
 import type { UiContext } from '../context';
 import { h } from '../dom';

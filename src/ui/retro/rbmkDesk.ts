@@ -1,0 +1,244 @@
+/**
+ * The retro RBMK desk: the rod light panel (a lamp and a selection key for
+ * every rod, in its lattice place), the 211-dial rod position panel, and the
+ * zone power panel (twelve edgewise meters laid out like the zones).
+ */
+import type { UiContext } from '../context';
+import { h, svg } from '../dom';
+import { formatValue } from '../format';
+import type { Rendered } from '../modern/widgets';
+
+interface RodInfo {
+  i: number;
+  x: number;
+  y: number;
+  zone: number;
+  kind: string;
+  group: number;
+  label: string;
+}
+
+const rodsOf = (ctx: UiContext) => ((ctx.meta.extras ?? {}) as { rods?: RodInfo[] }).rods ?? [];
+const json = <T,>(ctx: UiContext, tag: string, fallback: T): T => {
+  const v = ctx.value(tag);
+  if (typeof v !== 'string' || !v) return fallback;
+  try {
+    return JSON.parse(v) as T;
+  } catch {
+    return fallback;
+  }
+};
+const travel = (kind: string) => (kind === 'USP' ? 3.5 : 7);
+/** Needle sweep of the rod position dials, degrees (a stop separates fully in from fully out). */
+const DIAL_SWEEP = 330;
+const isRegulator = (r: RodInfo) => r.kind === 'AR' || r.kind === 'LAR';
+
+/** Lattice layout: rod positions on a grid of `pitch` m, as columns and rows from the top left. */
+function lattice(rods: RodInfo[]) {
+  let pitch = Infinity;
+  for (let a = 0; a < rods.length; a++) {
+    for (let b = a + 1; b < rods.length; b++) {
+      const d = Math.max(Math.abs(rods[a]!.x - rods[b]!.x), Math.abs(rods[a]!.y - rods[b]!.y));
+      if (d > 1e-6) pitch = Math.min(pitch, d);
+    }
+  }
+  if (!Number.isFinite(pitch)) pitch = 1;
+  const xs = rods.map((r) => Math.round(r.x / pitch));
+  const ys = rods.map((r) => Math.round(r.y / pitch));
+  const x0 = Math.min(...xs);
+  const y1 = Math.max(...ys);
+  return {
+    cols: Math.max(...xs) - x0 + 1,
+    rows: y1 - Math.min(...ys) + 1,
+    at: (k: number) => ({ col: xs[k]! - x0, row: y1 - ys[k]! }),
+  };
+}
+
+/** The present indication for a rod, by the classic lamp scheme. */
+function rodLamp(r: RodInfo, d: number, moving: boolean, selected: boolean, az5: boolean): string {
+  if (r.kind === 'AZ' && az5) return 'red';
+  if (selected) return 'white';
+  if (moving) return 'amber';
+  if (d <= 0.005) return r.kind === 'AZ' ? 'az' : 'green';
+  if (d >= travel(r.kind) - 0.005) return 'red';
+  return 'off';
+}
+
+// ---------------------------------------------------------------- Rod light panel
+
+export function rodLightPanel(ctx: UiContext): Rendered {
+  const rods = rodsOf(ctx);
+  const lat = lattice(rods);
+  const P = 26; // px per lattice position
+  const W = lat.cols * P + 16;
+  const H = lat.rows * P + 16;
+  const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'rw-mosaic', role: 'group', 'aria-label': 'Rod light panel' });
+  root.append(svg('rect', { x: 1, y: 1, width: W - 2, height: H - 2, rx: 6, class: 'rw-mosaic-bg' }));
+  const items = rods.map((r, k) => {
+    const { col, row } = lat.at(k);
+    const cx = 8 + col * P + P / 2;
+    const cy = 8 + row * P + P / 2;
+    const g = svg('g', { class: `rw-cell kind-${r.kind.toLowerCase()}`, transform: `translate(${cx} ${cy})`, tabindex: '0', role: 'button' });
+    const ring = svg('circle', { r: 9.5, class: 'rw-cell-ring' });
+    const lens = svg('circle', { r: 6.5, class: 'rw-cell-lens' });
+    const key = svg('rect', { x: -4, y: 8, width: 8, height: 3.5, rx: 1, class: 'rw-cell-key' });
+    const title = svg('title', {});
+    g.append(ring, lens, key, title);
+    const toggle = () => void ctx.client.command('rods.toggle', { i: r.i });
+    g.addEventListener('click', toggle);
+    g.addEventListener('keydown', (e) => {
+      if ((e as KeyboardEvent).key === 'Enter' || (e as KeyboardEvent).key === ' ') {
+        e.preventDefault();
+        toggle();
+      }
+    });
+    g.addEventListener('contextmenu', (e) => {
+      if (!isRegulator(r)) return;
+      e.preventDefault();
+      const manual = json<number[]>(ctx, 'ROD.MANUAL_REGS', []).includes(r.i);
+      void ctx.client.command('rods.manual', { i: r.i, manual: !manual });
+    });
+    root.append(g);
+    return { r, g, lens, title, last: '' };
+  });
+  const legend = h(
+    'div',
+    { className: 'rw-mosaic-legend' },
+    ...[
+      ['white', 'Selected'],
+      ['green', 'Upper limit (withdrawn)'],
+      ['red', 'Lower limit (inserted)'],
+      ['amber', 'Moving'],
+      ['off', 'In between'],
+      ['az', 'Emergency rod cocked'],
+    ].map(([c, l]) => h('span', {}, h('i', { className: `rw-swatch ${c}` }), l)),
+    h('span', {}, h('i', { className: 'rw-swatch off auto' }), 'Regulator rod in automatic'),
+  );
+  const note = h('p', { className: 'w-note' }, 'Press a rod’s key (click the lamp) to select it, up to four. Right-click a regulator rod to take it to manual. Emergency rods all light red on AZ-5.');
+  const el = h('div', { className: 'rw-desk rw-wide' }, root, legend, note);
+  return {
+    el,
+    update() {
+      const pos = json<number[]>(ctx, 'ROD.POS', []);
+      const motion = json<number[]>(ctx, 'ROD.MOTION', []);
+      const selected = new Set(json<number[]>(ctx, 'ROD.SELECTED', []));
+      const manual = new Set(json<number[]>(ctx, 'ROD.MANUAL_REGS', []));
+      const regMode = Number(ctx.input('REG.MODE'));
+      const az5 = Boolean(ctx.value('AZ5.ACTIVE'));
+      for (const it of items) {
+        const d = pos[it.r.i] ?? 0;
+        const auto = ((regMode === 1 && it.r.kind === 'AR') || (regMode === 2 && it.r.kind === 'LAR')) && !manual.has(it.r.i);
+        const lampCls = rodLamp(it.r, d, (motion[it.r.i] ?? 0) !== 0, selected.has(it.r.i), az5);
+        const key = `${lampCls}|${auto}|${d.toFixed(2)}`;
+        if (key === it.last) continue;
+        it.last = key;
+        it.lens.setAttribute('class', `rw-cell-lens ${lampCls}`);
+        it.g.classList.toggle('auto', auto);
+        it.title.textContent = `${it.r.kind} ${it.r.label}${it.r.group ? ` (group ${it.r.group})` : ''}: ${d.toFixed(2)} m${auto ? ', automatic' : ''}`;
+      }
+    },
+  };
+}
+
+// ---------------------------------------------------------------- 211-dial rod position panel
+
+export function rodDialPanel(ctx: UiContext): Rendered {
+  const rods = rodsOf(ctx);
+  const lat = lattice(rods);
+  const P = 26;
+  const W = lat.cols * P + 16;
+  const H = lat.rows * P + 16;
+  const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'rw-dials', role: 'img', 'aria-label': 'Rod position dials' });
+  root.append(svg('rect', { x: 1, y: 1, width: W - 2, height: H - 2, rx: 6, class: 'rw-dials-bg' }));
+  const items = rods.map((r, k) => {
+    const { col, row } = lat.at(k);
+    const g = svg('g', { class: `rw-pdial kind-${r.kind.toLowerCase()}`, transform: `translate(${8 + col * P + P / 2} ${8 + row * P + P / 2})` });
+    const [sx, sy] = [Math.sin((DIAL_SWEEP * Math.PI) / 180), -Math.cos((DIAL_SWEEP * Math.PI) / 180)];
+    g.append(svg('circle', { r: 11.5, class: 'rw-pdial-face' }), svg('line', { x1: 0, y1: -11.5, x2: 0, y2: -8.5, class: 'rw-pdial-zero' }), svg('line', { x1: sx * 11.5, y1: sy * 11.5, x2: sx * 8.5, y2: sy * 8.5, class: 'rw-pdial-stop' }));
+    const needle = svg('line', { x1: 0, y1: 2, x2: 0, y2: -10, class: 'rw-pdial-needle' });
+    const title = svg('title', {});
+    g.append(needle, svg('circle', { r: 1.6, class: 'rw-pdial-hub' }), title);
+    root.append(g);
+    return { r, needle, title, last: NaN };
+  });
+  const note = h(
+    'p',
+    { className: 'w-note' },
+    'One dial per rod, in its place in the core. The needle turns clockwise from the red mark at the top as the rod goes in, to the black stop when fully inserted (7 m; 3.5 m for the short absorbers, which enter from below).',
+  );
+  const el = h('div', { className: 'w-roddials rw-wide' }, root, note);
+  return {
+    el,
+    update() {
+      const pos = json<number[]>(ctx, 'ROD.POS', []);
+      for (const it of items) {
+        const d = pos[it.r.i] ?? 0;
+        if (d === it.last) continue;
+        it.last = d;
+        it.needle.setAttribute('transform', `rotate(${(Math.min(1, d / travel(it.r.kind)) * DIAL_SWEEP).toFixed(1)})`);
+        it.title.textContent = `${it.r.kind} ${it.r.label}: ${d.toFixed(2)} m`;
+      }
+    },
+  };
+}
+
+// ---------------------------------------------------------------- Zone power panel
+
+/** Grid cell (row, column) of each zone on a 4 × 4 panel: the inner four in the middle, the outer eight around them. */
+const ZONE_CELLS: [number, number][] = [
+  [1, 2],
+  [1, 1],
+  [2, 1],
+  [2, 2],
+  [1, 3],
+  [0, 2],
+  [0, 1],
+  [1, 0],
+  [2, 0],
+  [3, 1],
+  [3, 2],
+  [2, 3],
+];
+
+export function zonePowerPanel(ctx: UiContext): Rendered {
+  const MAX = 150;
+  const meters = ZONE_CELLS.map(([row, col], z) => {
+    const tag = `CORE.ZONE.${z + 1}`;
+    const face = svg('svg', { viewBox: '0 0 40 104', class: 'rw-zmeter-svg', role: 'img', 'aria-label': `Zone ${z + 1} power` });
+    face.append(svg('rect', { x: 1, y: 1, width: 38, height: 102, rx: 3, class: 'rw-face' }));
+    const y = (v: number) => 96 - (Math.min(MAX, Math.max(0, v)) / MAX) * 88;
+    for (let v = 0; v <= MAX; v += 10) {
+      const major = v % 50 === 0;
+      face.append(svg('line', { x1: 4, x2: major ? 15 : 10, y1: y(v), y2: y(v), class: major ? 'rw-tick major' : 'rw-tick' }));
+      if (major) face.append(svg('text', { x: 18, y: y(v) + 3, class: 'rw-tick-label' }, String(v)));
+    }
+    face.append(svg('rect', { x: 4, y: y(MAX), width: 4, height: y(110) - y(MAX), class: 'rw-zone alarm-band' }));
+    const pointer = svg('path', { d: 'M36 0 L28 -4 L28 4 Z', class: 'rw-pointer' });
+    face.append(pointer);
+    const readout = h('div', { className: 'rw-window small' });
+    const el = h('div', { className: 'rw-zmeter', title: tag }, h('div', { className: 'rw-zmeter-plate' }, `Z${z + 1}`), face, readout);
+    el.style.gridRow = String(row + 1);
+    el.style.gridColumn = String(col + 1);
+    return { tag, pointer, readout, el, y };
+  });
+  const tilt = h('div', { className: 'rw-window' });
+  const panel = h('div', { className: 'rw-zpanel' }, ...meters.map((m) => m.el));
+  const el = h(
+    'div',
+    { className: 'w-zonepanel rw-wide' },
+    panel,
+    h('div', { className: 'rw-zpanel-foot' }, h('div', { className: 'rw-plate' }, 'Radial tilt'), tilt),
+    h('p', { className: 'w-note' }, 'Zone power, % of rated, laid out as the zones sit in the core: the inner four in the middle, the outer eight around them (north at the top).'),
+  );
+  return {
+    el,
+    update() {
+      for (const m of meters) {
+        const v = ctx.num(m.tag);
+        m.pointer.setAttribute('transform', `translate(0 ${m.y(Number.isFinite(v) ? v : 0)})`);
+        m.readout.textContent = formatValue(ctx.value(m.tag), ctx.tags.get(m.tag));
+      }
+      tilt.textContent = `${formatValue(ctx.value('CORE.TILT'), ctx.tags.get('CORE.TILT'))} %`;
+    },
+  };
+}

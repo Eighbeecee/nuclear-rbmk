@@ -183,7 +183,7 @@ export function controlTurbine(
 }
 
 /** Shaft and generator response to the turbine steam flow `w`. Call after the header solve. */
-export function stepTurbineShaft(s: TurbineState, w: number, ph: number, dt: number, emit: (e: SimEvent) => void): void {
+export function stepTurbineShaft(s: TurbineState, w: number, ph: number, dt: number, emit: (e: SimEvent) => void, busLoad = 0): void {
   s.mech = (w * turbineDh(ph)) / 1000;
   if (s.breaker) {
     s.speed = TURBINE_RATED_RPM;
@@ -196,7 +196,8 @@ export function stepTurbineShaft(s: TurbineState, w: number, ph: number, dt: num
   }
   s.mwe = 0;
   const omega = s.speed / TURBINE_RATED_RPM;
-  const accel = (s.mech - loss(s.speed)) / (2 * TURBINE_INERTIA_H * GENERATOR_MVA * Math.max(omega, 0.05));
+  // Off the grid the generator still carries whatever its own bus feeds (`busLoad`, MW).
+  const accel = (s.mech - loss(s.speed) - busLoad) / (2 * TURBINE_INERTIA_H * GENERATOR_MVA * Math.max(omega, 0.05));
   s.speed = Math.max(0, s.speed + accel * TURBINE_RATED_RPM * dt);
   if (s.speed > TURBINE_OVERSPEED_RPM) tripTurbine(s, 'Overspeed', emit);
 }

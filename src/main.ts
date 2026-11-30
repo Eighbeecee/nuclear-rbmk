@@ -16,9 +16,9 @@ function sessionId(): string {
   const fromUrl = new URLSearchParams(location.search).get('session');
   let id = fromUrl ?? '';
   try {
-    id ||= sessionStorage.getItem('unit1.session') ?? '';
+    id ||= sessionStorage.getItem('unit2.session') ?? '';
     id ||= Math.random().toString(36).slice(2, 10);
-    sessionStorage.setItem('unit1.session', id);
+    sessionStorage.setItem('unit2.session', id);
   } catch {
     id ||= Math.random().toString(36).slice(2, 10);
   }

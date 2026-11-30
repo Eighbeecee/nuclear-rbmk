@@ -17,7 +17,7 @@ import {
 import { formatSimTime, formatValue } from '../format';
 import { drawTrend, formatSpan, TREND_COLORS } from './trendPlot';
 
-const QUICKSAVE_KEY = 'unit1.quicksave';
+const QUICKSAVE_KEY = 'unit2.quicksave';
 const TREND_SPANS = [300, 1800, 3600 * 4, 3600 * 48];
 const MAX_TRENDS = TREND_COLORS.length;
 
@@ -258,7 +258,7 @@ export function mountDebugView(
     const blob = new Blob([JSON.stringify(snap, null, 2)], { type: 'application/json' });
     const a = el('a', {
       href: URL.createObjectURL(blob),
-      download: `unit1-${formatSimTime(client.lastFrame?.simTime ?? 0).replace(/[^0-9a-z]+/gi, '-')}.json`,
+      download: `unit2-${formatSimTime(client.lastFrame?.simTime ?? 0).replace(/[^0-9a-z]+/gi, '-')}.json`,
     });
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);

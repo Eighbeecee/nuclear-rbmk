@@ -336,3 +336,74 @@
 .theme-retro .axial-bar { fill: #1d4f9a; }
 .theme-retro .zonemap-val { fill: #f2efe4; }
 .theme-retro .rodmap-legend { color: var(--muted); }
+
+/* ---------------------------------------------------------------- RBMK desk (R6) */
+/* Rod light panel: a black mosaic of lamps with a selection key under each. */
+.rw-desk { display: flex; flex-direction: column; gap: 8px; }
+.rw-mosaic { width: 100%; max-width: 640px; margin: 0 auto; display: block; }
+.rw-mosaic-bg { fill: #141816; stroke: #3a4540; stroke-width: 2; }
+.rw-cell { cursor: pointer; }
+.rw-cell:focus { outline: none; }
+.rw-cell:focus .rw-cell-ring, .rw-cell:hover .rw-cell-ring { stroke: #f5c400; }
+.rw-cell-ring { fill: #232a26; stroke: #3c4842; stroke-width: 1.5; }
+.rw-cell.auto .rw-cell-ring { stroke: #3d8bff; stroke-width: 2.5; filter: drop-shadow(0 0 2px #3d8bff); }
+.rw-cell-key { fill: #8b958f; stroke: #222; stroke-width: 0.6; }
+.rw-cell-lens { stroke: #050605; stroke-width: 1; fill: #3a403c; }
+.rw-cell-lens.white { fill: #fbfaf2; filter: drop-shadow(0 0 3px #fffbe0); }
+.rw-cell-lens.green { fill: #2fd35d; filter: drop-shadow(0 0 2px #2be060); }
+.rw-cell-lens.red { fill: #ff4430; filter: drop-shadow(0 0 3px #ff4a36); }
+.rw-cell-lens.amber { fill: #ffb000; animation: rw-flash 0.6s steps(2, jump-none) infinite; }
+.rw-cell-lens.az { fill: #ffe14d; filter: drop-shadow(0 0 2px #ffe14d); }
+.rw-cell.kind-az .rw-cell-ring { stroke: #8a7a2a; }
+.rw-cell.kind-usp .rw-cell-key { fill: #c9b27a; }
+@keyframes rw-flash { 0% { opacity: 1; } 100% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .rw-cell-lens.amber { animation: none; } }
+.rw-mosaic-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; font-size: 11px; color: var(--muted); }
+.rw-mosaic-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.rw-swatch { width: 11px; height: 11px; border-radius: 50%; border: 1px solid #050605; display: inline-block; background: #3a403c; }
+.rw-swatch.white { background: #fbfaf2; } .rw-swatch.green { background: #2fd35d; } .rw-swatch.red { background: #ff4430; }
+.rw-swatch.amber { background: #ffb000; } .rw-swatch.az { background: #ffe14d; }
+.rw-swatch.auto { box-shadow: 0 0 0 2px #3d8bff; }
+
+/* 211-dial rod position panel. */
+.w-roddials { display: flex; flex-direction: column; gap: 6px; }
+.rw-dials { width: 100%; max-width: 760px; margin: 0 auto; display: block; }
+.theme-retro .w-roddials .rw-dials-bg { fill: #8ea394; stroke: #56695e; stroke-width: 2; }
+.theme-retro .w-roddials .rw-pdial-face { fill: #f3eedf; stroke: #1c221f; stroke-width: 1.2; }
+.theme-retro .w-roddials .rw-pdial.kind-ar .rw-pdial-face, .theme-retro .w-roddials .rw-pdial.kind-lar .rw-pdial-face { fill: #dfe8f3; }
+.theme-retro .w-roddials .rw-pdial.kind-usp .rw-pdial-face { fill: #efe2c3; }
+.theme-retro .w-roddials .rw-pdial.kind-az .rw-pdial-face { fill: #f3e8a6; }
+.theme-retro .w-roddials .rw-pdial-zero { stroke: #b3261e; stroke-width: 1.4; }
+.theme-retro .w-roddials .rw-pdial-needle { stroke: #10140f; stroke-width: 1.6; stroke-linecap: round; }
+.theme-retro .w-roddials .rw-pdial-hub { fill: #10140f; }
+
+/* Zone power panel: twelve vertical edgewise meters on a 4 × 4 grid. */
+.w-zonepanel { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+.rw-zpanel { display: grid; grid-template-columns: repeat(4, minmax(0, 70px)); grid-template-rows: repeat(4, auto); gap: 6px; padding: 8px; background: #2b3430; border-radius: 4px; }
+.rw-zmeter { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.rw-zmeter-plate { background: var(--plate); color: var(--plate-text); font: 700 10px var(--mono); padding: 1px 6px; border-radius: 2px; letter-spacing: 0.08em; }
+.rw-zmeter-svg { width: 44px; height: 112px; display: block; }
+.rw-zmeter-svg .rw-tick-label { font-size: 8px; }
+.rw-zone.alarm-band { fill: rgba(179, 38, 30, 0.55); }
+.rw-window.small { font-size: 11px; padding: 1px 4px; min-width: 44px; text-align: center; }
+.rw-zpanel-foot { display: flex; gap: 8px; align-items: center; }
+
+/* Guarded emergency buttons: a hinged clear cover that must be lifted first. */
+.rw-guard { position: relative; display: inline-grid; place-items: center; padding: 6px; border-radius: 8px; background: #2b2f2d; box-shadow: inset 0 0 0 2px #121513; align-self: center; }
+.rw-guard-cover {
+  position: absolute; inset: -2px; border-radius: 9px; cursor: pointer;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.45), rgba(200, 220, 235, 0.18) 45%, rgba(255, 255, 255, 0.3));
+  border: 2px solid rgba(230, 240, 245, 0.75); box-shadow: 0 2px 4px rgba(0, 0, 0, 0.35);
+  transform-origin: top center; transition: transform 0.25s ease;
+}
+.rw-guard-cover::after { content: 'LIFT'; position: absolute; bottom: 3px; left: 0; right: 0; text-align: center; font: 700 8px var(--mono); letter-spacing: 0.2em; color: #1c221f; }
+.rw-guard.open .rw-guard-cover { transform: perspective(200px) rotateX(-75deg); pointer-events: none; }
+.rw-guard:not(.open) .rw-push { pointer-events: none; }
+
+/* Trend charts as strip-chart recorders: paper in a bezel, with a chart-speed plate. */
+.theme-retro .rw-recorder { background: #2b3430; padding: 8px; border-radius: 4px; box-shadow: inset 0 0 0 2px #121513; }
+.theme-retro .rw-recorder .trend-title { color: #e9e6da; font: 700 11px var(--mono); letter-spacing: 0.12em; text-transform: uppercase; }
+.theme-retro .rw-recorder .trend-canvas { background: repeating-linear-gradient(90deg, transparent 0 39px, rgba(179, 38, 30, 0.12) 39px 40px), var(--paper); }
+.theme-retro .rw-recorder .trend-legend { color: #d6dcd6; }
+.theme-retro .w-roddials .rw-pdial-stop, .w-roddials .rw-pdial-stop { stroke: #10140f; stroke-width: 1.4; }
+.theme-retro .rw-recorder .trend-val, .theme-retro .rw-recorder .trend-title .w-unit { color: #f2efe4; }

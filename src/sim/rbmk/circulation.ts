@@ -102,6 +102,8 @@ export interface PumpCommand {
   run: boolean;
   /** Flow control valve opening, 0–1. */
   valve: number;
+  /** Supply frequency as a fraction of rated (default 1): below 1 when fed from a coasting generator. */
+  supply?: number;
 }
 
 /**
@@ -175,7 +177,11 @@ export function stepLoop(l: LoopState, pumps: PumpState[], inp: LoopInputs, dt: 
   const up = 1 - Math.exp(-dt / MCP_SPINUP_TAU);
   const down = Math.exp(-dt / MCP_COASTDOWN_TAU);
   pumps.forEach((p, i) => {
-    if (inp.pumps[i]!.run) p.speed += (1 - p.speed) * up;
+    const c = inp.pumps[i]!;
+    // A pump on a slowing supply (a coasting generator) is held to its frequency.
+    const supply = c.supply ?? 1;
+    if (c.run && p.speed > supply) p.speed = supply;
+    else if (c.run) p.speed += (supply - p.speed) * up;
     else p.speed *= down;
     if (p.speed < 1e-4) p.speed = 0;
   });

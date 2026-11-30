@@ -35,6 +35,8 @@ export interface ScenarioDef<S> {
   failures: FailureDef<S>[];
   /** Fails when simulated time exceeds this, seconds. */
   timeLimit?: number;
+  /** Shown when the scenario ends: what happened and why. */
+  debrief?: string[];
 }
 
 export interface ScenarioRun {
@@ -72,7 +74,9 @@ export function stepScenario<S>(defs: GameDefs<S>, s: S, dt: number, ctx: StepCo
   (def.events ?? []).forEach((ev, i) => {
     if (now < ev.at || run.firedEvents.includes(i)) return;
     run.firedEvents.push(i);
-    if (ev.fault) g.faults[ev.fault] = true;
+    const oneShot = ev.fault && defs.faults.find((f) => f.id === ev.fault)?.oneShot;
+    if (ev.fault && oneShot) defs.oneShotFault?.(s, ev.fault, (text) => ctx.emit({ kind: 'message', text }));
+    else if (ev.fault) g.faults[ev.fault] = true;
     if (ev.message) ctx.emit({ kind: 'message', text: ev.message });
     else if (ev.fault) {
       // Faults are not announced: the operator must recognise them. Record it for the debrief.

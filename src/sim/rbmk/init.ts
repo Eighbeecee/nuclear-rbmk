@@ -23,7 +23,7 @@ import { psat, satP } from '../water/water';
 import { activeAlarms, ALARMS } from './alarms';
 import { H_FEED } from './channels';
 import { type CirculationState, pumpedFlow, riserVoid, steadyLoop, valveForFlow } from './circulation';
-import { buildCore, type Conditions, type CoreState } from './core';
+import { buildCore, type Conditions, type CoreState, referencePattern, type RodPattern } from './core';
 import { EFW_AUTO_MODE, EFW_OFF, FW_AUTO, FW_MANUAL, type FeedState } from './feed';
 import { INPUTS } from './inputs';
 import { RODS } from './lattice';
@@ -38,7 +38,7 @@ export const DEFAULT_DESIGN: CoreDesign = 'upgrade';
 
 const allIn = () => RODS.map((r) => (r.kind === 'AZ' ? 0 : r.kind === 'USP' ? 3.5 : 7));
 
-interface Spec {
+export interface PlantSpec {
   power: number;
   poisons: Conditions['poisons'];
   /** Running pumps per loop. */
@@ -49,16 +49,21 @@ interface Spec {
   turbines: boolean;
   /** Target reactivity (Δk/k): 0 for critical. */
   rho: number;
+  /** Rod pattern for the rod search (default: the reference pattern), or a fixed pattern with `fixedRR`. */
+  pattern?: RodPattern;
+  fixedRR?: number;
+  /** Power regulator mode (default: LAR at 30 % power and above, otherwise off). */
+  reg?: number;
 }
 
-const SPECS: Record<InitialCondition, Spec> = {
+const SPECS: Record<InitialCondition, PlantSpec> = {
   'power-100': { power: 1, poisons: 'equilibrium', pumps: 3, pressure: CHANNEL_PRESSURE, cooldown: false, turbines: true, rho: 0 },
   'power-50': { power: 0.5, poisons: 'equilibrium', pumps: 3, pressure: CHANNEL_PRESSURE, cooldown: false, turbines: true, rho: 0 },
   'low-power': { power: 0.05, poisons: 'equilibrium', pumps: 3, pressure: CHANNEL_PRESSURE, cooldown: false, turbines: false, rho: 0 },
   // Heated to 270 °C on pump heat, held by BRU-K, subcritical by about 2 %, xenon decayed.
   'hot-standby': { power: 0, poisons: 'shutdown', pumps: 3, pressure: psat(270), cooldown: false, turbines: false, rho: -0.02 },
   // One pump per loop, the cooldown circuit removing pump and decay heat.
-  'cold-shutdown': { power: 0, poisons: 'shutdown', pumps: 1, cooldown: true, turbines: false, rho: 0 },
+  'cold-shutdown': { power: 0, poisons: 'shutdown', pumps: 1, cooldown: true, turbines: false, rho: 0, pattern: allIn, fixedRR: 7 },
 };
 
 const DECAY_SHUTDOWN_MW = totalDecayHeat(decayHeatAfterShutdown(1, 3 * 86400)) * RATED_THERMAL_MW;
@@ -75,16 +80,14 @@ interface Built {
 }
 const cache = new Map<string, Built>();
 
-function build(ic: InitialCondition, design: CoreDesign): Built {
-  const sp = SPECS[ic];
+function build(sp: PlantSpec, design: CoreDesign): Built {
   const pumpHalfMW = sp.pumps * MCP_POWER_MW;
   // Cold: the loop settles where the cooldown circuit removes the pump and decay heat.
   const pressure = sp.pressure ?? psat(COOLDOWN_BASE_TEMP + (DECAY_SHUTDOWN_MW + 2 * pumpHalfMW) / COOLDOWN_GAIN);
   const extraMW = sp.cooldown ? -DECAY_SHUTDOWN_MW / 2 : pumpHalfMW;
-  const flow = sp.power > 0 || sp.pressure !== undefined ? (sp.pumps === 3 ? HALF_RATED_FLOW : pumpedFlow(sp.pumps, ZRK_NORMAL, pressure, 0, 0)) : pumpedFlow(sp.pumps, ZRK_NORMAL, pressure, 0, 0);
+  const flow = sp.pumps === 3 && (sp.power > 0 || sp.pressure !== undefined) ? HALF_RATED_FLOW : pumpedFlow(sp.pumps, ZRK_NORMAL, pressure, 0, 0);
   const cond: Conditions = { power: sp.power, pressure, poisons: sp.poisons, flow, extraMW };
-  const core =
-    ic === 'cold-shutdown' ? buildCore(design, cond, 0, allIn, 7) : buildCore(design, cond, sp.rho);
+  const core = buildCore(design, cond, sp.rho, sp.pattern ?? referencePattern(design), sp.fixedRR);
   const alpha: [number, number] = [0, 1].map((h) => riserVoid(core.out.void[h]!, core.out.quality[h]!, pressure)) as [number, number];
   const valve = sp.pumps === 3 ? valveForFlow(3, flow, pressure, (core.out.quality[0] + core.out.quality[1]) / 2, (alpha[0] + alpha[1]) / 2) : ZRK_NORMAL;
 
@@ -136,24 +139,32 @@ function build(ic: InitialCondition, design: CoreDesign): Built {
   return { core, circ, steam, feed, valve, pressure, loads: turbines.map((t) => t.mwe) };
 }
 
-function built(ic: InitialCondition, design: CoreDesign): Built {
-  const key = `${design}/${ic}`;
+function built(sp: PlantSpec, design: CoreDesign, key: string): Built {
+  key = `${design}/${key}`;
   let b = cache.get(key);
   if (!b) {
-    b = build(ic, design);
+    b = build(sp, design);
     cache.set(key, b);
   }
   return structuredClone(b);
 }
 
 /** The core alone at a starting condition (for tests and scenario setups). */
-export const coreAt = (ic: InitialCondition, design: CoreDesign = DEFAULT_DESIGN): CoreState => built(ic, design).core;
+export const coreAt = (ic: InitialCondition, design: CoreDesign = DEFAULT_DESIGN): CoreState => built(SPECS[ic], design, ic).core;
 
-export function plantInit(ic: InitialCondition, design: CoreDesign = DEFAULT_DESIGN): { state: Unit2State; inputs: InputValues } {
-  const b = built(ic, design);
-  const sp = SPECS[ic];
+export const plantInit = (ic: InitialCondition, design: CoreDesign = DEFAULT_DESIGN) => plantFromSpec(SPECS[ic], design, ic);
+
+/** The spec of a standard starting condition (for scenarios that vary one). */
+export const specOf = (ic: InitialCondition): PlantSpec => ({ ...SPECS[ic] });
+
+/**
+ * A plant built from a spec. `key` names the spec for the cache (building
+ * takes a few hundred shape solves), so each distinct spec needs its own key.
+ */
+export function plantFromSpec(sp: PlantSpec, design: CoreDesign, key: string): { state: Unit2State; inputs: InputValues } {
+  const b = built(sp, design, key);
   // The plant runs on the local regulators at power; startups and shutdowns are on manual rods.
-  const regMode = sp.power >= 0.3 ? REG_LAR : REG_OFF;
+  const regMode = sp.reg ?? (sp.power >= 0.3 ? REG_LAR : REG_OFF);
   const state: Unit2State = {
     time: 0,
     core: b.core,
@@ -165,6 +176,9 @@ export function plantInit(ic: InitialCondition, design: CoreDesign = DEFAULT_DES
     ormLive: false,
     blocks: false,
     az5: { active: false, cause: '' },
+    rundown: null,
+    damage: { destroyed: false, cause: '', time: 0, peakPower: 0 },
+    faultData: {},
     ann: { windows: {}, prevAck: false },
     notices: {},
     game: newGameState(),

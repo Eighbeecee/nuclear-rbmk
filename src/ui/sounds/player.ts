@@ -6,8 +6,8 @@
  */
 import type { Cue } from './cues';
 
-const ENABLED_KEY = 'unit1.sound';
-const VOLUME_KEY = 'unit1.sound.volume';
+const ENABLED_KEY = 'unit2.sound';
+const VOLUME_KEY = 'unit2.sound.volume';
 
 function read(storage: () => Storage, key: string): string | null {
   try {

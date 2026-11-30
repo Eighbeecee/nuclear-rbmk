@@ -5,6 +5,7 @@ import { h } from '../dom';
 import { formatValue } from '../format';
 import type { Widget } from '../layout/types';
 import { gridForecastWidget, gridScoreWidget, gridSessionWidget } from './gridWidgets';
+import { rodDialPanel } from '../retro/rbmkDesk';
 import { retroWidget } from '../retro/widgets';
 import { tutorialsWidget } from './tutorialWidgets';
 import { axialShapeWidget, rbmkMimic, rodMapWidget, selectedRodsWidget, zoneMapWidget } from './rbmkWidgets';
@@ -59,6 +60,8 @@ export function widgetRefs(w: Widget): string[] {
       return ['ROD.SELECTED'];
     case 'axialShape':
       return ['CORE.AXIAL', 'CORE.AO'];
+    case 'rodDials':
+      return ['rodDials', 'ROD.POS'];
     case 'zoneMap':
       return ['zoneMap', ...Array.from({ length: 12 }, (_, z) => `CORE.ZONE.${z + 1}`), 'CORE.TILT'];
     default:
@@ -74,6 +77,8 @@ export function renderWidget(w: Widget, ctx: UiContext, trends: TrendRegistry, t
       // No analog equivalent: the modern widget, restyled by the retro theme, spans the panel.
       r = renderWidgetInner(w, ctx, trends);
       (r.el as HTMLElement | SVGElement).classList.add('rw-wide');
+      // Trends become strip-chart recorders.
+      if (w.kind === 'trend') r.el.classList.add('rw-recorder');
     }
   } else r = renderWidgetInner(w, ctx, trends);
   (r.el as HTMLElement | SVGElement).dataset.ref = widgetRefs(w).join(' ');
@@ -106,6 +111,8 @@ function renderWidgetInner(w: Widget, ctx: UiContext, trends: TrendRegistry): Re
       return axialShapeWidget(ctx);
     case 'zoneMap':
       return zoneMapWidget(ctx);
+    case 'rodDials':
+      return rodDialPanel(ctx);
     case 'mimic':
       return rbmkMimic(ctx);
     case 'scenario':

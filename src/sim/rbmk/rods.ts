@@ -122,12 +122,13 @@ export function rodAbsorption(pos: readonly number[], design: CoreDesign, out: F
   out.fill(0);
   profiles(pos, design);
   const n = RODS.length;
+  const wf = DESIGNS[design].rodWater;
   for (let i = 0; i < n; i++) {
     const base = i * AXIAL_NODES;
     for (let e = ZS[i]!; e < ZS[i + 1]!; e++) {
       const zone = ZZ[e]!;
       const sAbs = ZABS[e]!;
-      const sWater = ZWAT[e]!;
+      const sWater = ZWAT[e]! * wf;
       for (let k = 0; k < AXIAL_NODES; k++) out[k * ZONES + zone]! += cache.abs[base + k]! * sAbs + cache.water[base + k]! * sWater;
     }
   }

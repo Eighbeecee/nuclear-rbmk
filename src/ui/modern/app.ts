@@ -21,8 +21,8 @@ import { createTutorialPanel } from './tutorialWidgets';
 import { TREND_SPANS, TrendRegistry } from './trend';
 import { renderWidget, type Rendered } from './widgets';
 
-const QUICKSAVE_KEY = 'unit1.quicksave';
-const PREFS_KEY = 'unit1.prefs';
+const QUICKSAVE_KEY = 'unit2.quicksave';
+const PREFS_KEY = 'unit2.prefs';
 
 interface Prefs {
   span?: number;
@@ -32,14 +32,14 @@ interface Prefs {
 /** The screen shown in this window (per window, so each monitor keeps its own). */
 function windowScreen(): string | undefined {
   try {
-    return new URLSearchParams(location.search).get('screen') ?? sessionStorage.getItem('unit1.screen') ?? undefined;
+    return new URLSearchParams(location.search).get('screen') ?? sessionStorage.getItem('unit2.screen') ?? undefined;
   } catch {
     return undefined;
   }
 }
 function saveWindowScreen(id: string): void {
   try {
-    sessionStorage.setItem('unit1.screen', id);
+    sessionStorage.setItem('unit2.screen', id);
   } catch {
     /* storage unavailable */
   }
@@ -68,7 +68,7 @@ interface MountedScreen {
 }
 
 export type Theme = 'modern' | 'retro';
-const THEME_KEY = 'unit1.theme';
+const THEME_KEY = 'unit2.theme';
 
 /** Theme for this window: its own choice, else the last one chosen anywhere, else modern. */
 export function windowTheme(): Theme {
@@ -159,7 +159,7 @@ export function mountApp(root: HTMLElement, client: SimClient, meta: ModelMeta, 
     url.search = '';
     url.searchParams.set('session', opts.session ?? '');
     url.searchParams.set('screen', next);
-    window.open(url.toString(), `unit1-${Date.now()}`, 'popup,width=1400,height=900');
+    window.open(url.toString(), `unit2-${Date.now()}`, 'popup,width=1400,height=900');
   };
   if (!client.shared) newWindow.hidden = true;
 
@@ -448,7 +448,7 @@ export function mountApp(root: HTMLElement, client: SimClient, meta: ModelMeta, 
     const snap = await client.save();
     const a = h('a', {
       href: URL.createObjectURL(new Blob([JSON.stringify(snap)], { type: 'application/json' })),
-      download: `unit1-${formatSimTime(frame.simTime).replace(/[^0-9a-z]+/gi, '-')}.json`,
+      download: `unit2-${formatSimTime(frame.simTime).replace(/[^0-9a-z]+/gi, '-')}.json`,
     });
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);

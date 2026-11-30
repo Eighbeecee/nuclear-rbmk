@@ -31,6 +31,8 @@ export type Widget =
   | { kind: 'selectedRods' }
   | { kind: 'axialShape' }
   | { kind: 'zoneMap' }
+  /** Every rod's position on a small dial, in its lattice place. */
+  | { kind: 'rodDials' }
   | { kind: 'mimic' }
   | { kind: 'scenario' }
   | { kind: 'scenarioList' }

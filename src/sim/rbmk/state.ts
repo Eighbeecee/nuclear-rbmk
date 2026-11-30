@@ -24,6 +24,15 @@ export interface Unit2State {
     active: boolean;
     cause: string;
   };
+  /**
+   * Pumps fed from a turbine-generator's own bus (the 1986 rundown test): when
+   * that turbine's stop valves are shut, they slow with its shaft.
+   */
+  rundown: { tg: number; pumps: number[] } | null;
+  /** A large power excursion destroys the core and ends the run. */
+  damage: { destroyed: boolean; cause: string; time: number; peakPower: number };
+  /** Values faults hold (e.g. the position a stuck valve stuck at). */
+  faultData: Record<string, number>;
   ann: AnnunciatorState;
   /** Latches so interlock messages are not repeated every step. */
   notices: Record<string, boolean>;

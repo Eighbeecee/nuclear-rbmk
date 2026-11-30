@@ -9,7 +9,7 @@ The aim is the same fidelity as the PWR: simplified where realism would only add
 - the operational reactivity margin (ORM);
 - the positive scram effect of the original rod design.
 
-**Progress:** R0 to R5 are complete (section 7 notes what they changed in this plan). The open questions are settled (section 9); a few smaller defaults are listed there too.
+**Progress:** R0 to R7 are complete (section 7 notes what they changed in this plan). The open questions are settled (section 9); a few smaller defaults are listed there too.
 
 **Controls are deliberately different from the PWR.** There is no boron: reactivity is controlled only by rods (and xenon). The operator selects and drives individual control rods from a rod selection panel that shows every rod as a lamp in its place in the core lattice, watches a radial power map as well as an axial one, and gets the operational reactivity margin from a plant computer with a delay. Section 3.1 has the details.
 
@@ -257,8 +257,8 @@ About 40 annunciator windows, reusing the PWR annunciator logic and sounds. Grou
   4. Restart in a xenon pit: possible or not, depending on ORM.
   5. MCP trip and standby pump start.
   6. Turbine trip with power reduction.
-  7. Loss of feedwater and drum level control.
-  8. BRU-K failure and pressure control.
+  7. Drum level channel failure and manual level control.
+  8. BRU-K failure and pressure control at low power.
   9. Axial xenon tilt correction with the USP rods.
   10. **Historical: April 1986 turbine rundown test.** The 1986 core, starting from the documented pre-test state: low power, a deep xenon pit, low ORM, extra MCPs running and some protection blocked.
      - **Following the 1986 procedure** reproduces the excursion: the void feedback rises, then pressing AZ-5 makes it worse through the positive scram effect.
@@ -395,6 +395,17 @@ Each milestone ends with something runnable, as with the PWR.
 - AZ-5 now also trips on drum level and pressure, loss of pumps on a loop, both turbines lost, and ECCS start. The turbine and drum trips can be blocked (as in the 1986 test). Reset is refused while any signal is present. Rod withdrawal is blocked during AZ-5, with AZ rods not cocked, or with a period under 30 s.
 - ECCS injects 150 kg/s per loop at 40 °C on low drum level with low pressure, or by hand.
 - The screens use five new widgets: the rod selection map, selected rods, axial shape, zone power map and the plant mimic. Keys: 1–8 for screens, G cycles the rod group, Esc clears the selection, R requests a SKALA run.
+
+**What R6 and R7 changed in this plan:**
+- The retro theme renders the rod map as the rod light panel and the zone map as twelve edgewise meters; the 211-dial position panel is a widget of its own and appears in both themes. Emergency buttons (AZ-5, ECCS, turbine trips) sit under covers that must be lifted first in the retro theme. Trends become strip-chart recorders.
+- Scenario 7 (loss of feedwater) became a drum level channel failure: with the emergency feed at a tenth of the main feed, a total loss of feed at full power can only end in AZ-5. Scenario 8 (BRU-K failure) is set at 5 % power, where BRU-K alone holds pressure.
+- Starting states can carry a power history: poisons and decay heat follow it, then the rods are searched to the target. The 1986 pre-test state uses the documented history from 25–26 April with the xenon weighted towards the upper core and scaled so the margin matches the documented 6–8 rods.
+- To reproduce the 1986 excursion three effects were added. The 1986 core's control rod channels were filled with water, which absorbs three times as much as the upgrade's film-cooled channels; this is what makes the displacer's push on the lower water column worth about +500 pcm from the pre-test state. Subcooled boiling makes the void respond to heat flux before the water saturates, and 3 % of the heat goes straight into the coolant, so the void follows a power surge without waiting for the fuel. None changes the upgraded core's calibration.
+- AZ-5 from the pre-test state destroys the core whether or not the test has started; the rundown adds little. This matches the view that the state itself was the danger.
+- A core is destroyed when the hottest fuel centreline passes 2800 °C: the run ends there.
+- Pumps can be fed from a turbine-generator's own bus; when its stop valves close they slow with its shaft, which carries their load.
+- One-shot faults can be scenario events. Scenarios can carry a debrief, shown when they end.
+- Saves, sounds and preferences use a `unit2` prefix in browser storage so Unit 1 and Unit 2 on the same site do not share them.
 
 ---
 

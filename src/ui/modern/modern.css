@@ -406,3 +406,15 @@
 .zonemap-zone { cursor: pointer; }
 .zonemap-val { font: 600 13px var(--mono); fill: var(--text); pointer-events: none; }
 .w-mimic .mimic { max-height: 70vh; }
+
+/* ---------------------------------------------------------------- Rod position dials (R6) */
+.w-roddials { display: flex; flex-direction: column; gap: 6px; }
+.w-roddials .rw-dials { width: 100%; max-width: 760px; margin: 0 auto; display: block; }
+.w-roddials .rw-dials-bg { fill: var(--panel-2); stroke: var(--border); stroke-width: 1; }
+.w-roddials .rw-pdial-face { fill: var(--bg); stroke: var(--border); stroke-width: 1; }
+.w-roddials .rw-pdial.kind-ar .rw-pdial-face, .w-roddials .rw-pdial.kind-lar .rw-pdial-face { stroke: #3fbf6f; }
+.w-roddials .rw-pdial.kind-usp .rw-pdial-face { stroke: #f5b301; }
+.w-roddials .rw-pdial.kind-az .rw-pdial-face { stroke: #ff6b6b; }
+.w-roddials .rw-pdial-zero { stroke: var(--muted); stroke-width: 1.2; }
+.w-roddials .rw-pdial-needle { stroke: var(--accent); stroke-width: 1.6; stroke-linecap: round; }
+.w-roddials .rw-pdial-hub { fill: var(--accent); }

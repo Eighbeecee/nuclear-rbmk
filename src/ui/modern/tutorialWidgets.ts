@@ -35,8 +35,8 @@ export interface TutorialState {
   warnings: string[];
 }
 
-const DONE_KEY = 'unit1.tutorials.done';
-const PAUSE_KEY = 'unit1.tutorials.pause';
+const DONE_KEY = 'unit2.tutorials.done';
+const PAUSE_KEY = 'unit2.tutorials.pause';
 
 export function tutorialState(ctx: UiContext): TutorialState | null {
   const raw = ctx.value('TUT.STATE');

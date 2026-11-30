@@ -117,8 +117,15 @@ export function readPlant(s: Unit2State, out: TagValues): void {
   out['PLANT.EFFICIENCY'] = mwt > 50 ? (mwe / mwt) * 100 : 0;
   out['EFW.RUNNING'] = s.feed.efw;
 
-  out['AZ5.ACTIVE'] = s.az5.active;
-  out['AZ5.CAUSE'] = s.az5.cause || '—';
+  // A destroyed core shows in the trip status too (the header and sounds read these).
+  out['AZ5.ACTIVE'] = s.az5.active || s.damage.destroyed;
+  out['AZ5.CAUSE'] = s.damage.destroyed ? 'CORE DESTROYED' : s.az5.cause || '—';
+  out['CORE.DESTROYED'] = s.damage.destroyed;
+  out['CORE.DAMAGE'] = s.damage.destroyed ? s.damage.cause : '—';
+  out['CORE.PEAK_POWER'] = s.damage.peakPower * 100;
+  const rd = s.rundown ? s.steam.turbines[s.rundown.tg]! : undefined;
+  out['RUNDOWN.ACTIVE'] = Boolean(rd && !rd.breaker);
+  out['RUNDOWN.FREQ'] = rd ? (50 * rd.speed) / 3000 : 50;
   for (const a of ALARMS) out[`ALM.${a.id}`] = s.ann.windows[a.id] ?? 0;
   out['ALARM.UNACKED'] = unacknowledgedCount(s.ann);
   const present = ALARMS.filter((a) => (s.ann.windows[a.id] ?? 0) !== 0).map((a) => a.label);

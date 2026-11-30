@@ -75,16 +75,22 @@ export interface DesignParams {
   displacerGap: number;
   /** Rod speed on AZ-5, m/s. */
   scramSpeed: number;
+  /**
+   * Absorption of the water in a control rod channel (where neither absorber
+   * nor displacer is), relative to ROD_WATER_SIGMA. The 1986 channels were
+   * filled with cooling water; the upgrade cools them with a water film.
+   */
+  rodWater: number;
   /** Minimum ORM allowed by the operating rules, equivalent rods. */
   ormLimit: number;
 }
 export const DESIGNS: Record<CoreDesign, DesignParams> = {
   // 1.25 m of water above and below a 4.5 m displacer when withdrawn: inserting a
   // fully withdrawn rod first pushes the bottom water column out (the positive scram effect).
-  '1986': { label: '1986 core', voidCoeff: 0.027, displacerLength: 4.5, displacerGap: 1.25, scramSpeed: 0.4, ormLimit: 15 },
+  '1986': { label: '1986 core', voidCoeff: 0.027, displacerLength: 4.5, displacerGap: 1.25, scramSpeed: 0.4, rodWater: 3, ormLimit: 15 },
   // Longer displacers with a short link fill the channel to the bottom (no lower water column), lower void
   // coefficient from extra absorbers and higher enrichment, faster scram.
-  upgrade: { label: 'Upgraded core', voidCoeff: 0.005, displacerLength: 6.5, displacerGap: 0.5, scramSpeed: 0.58, ormLimit: 30 },
+  upgrade: { label: 'Upgraded core', voidCoeff: 0.005, displacerLength: 6.5, displacerGap: 0.5, scramSpeed: 0.58, rodWater: 1, ormLimit: 30 },
 };
 
 /** Fractional reduction of the void coefficient per unit of rod absorption (Σa) in a node. */
@@ -139,6 +145,8 @@ export const DECAY_HEAT_FRACTION = DECAY_HEAT_AMPLITUDE.reduce((a, b) => a + b, 
 export const FUEL_DT_RATED = 480;
 /** Fuel thermal time constant, s. */
 export const FUEL_TAU = 8;
+/** Share of thermal power deposited straight into the coolant (gamma rays, neutron slowing-down): it follows power at once. */
+export const DIRECT_COOLANT_HEAT = 0.03;
 /** Peak-to-average ratio for an estimated fuel centreline temperature. */
 export const FUEL_CENTRELINE_FACTOR = 1.6;
 /** Graphite temperature rise over the coolant at relative node power 1 and 100 % power, K. */
@@ -162,6 +170,11 @@ export const RATED_FLOW = 10700;
 export const HALF_RATED_FLOW = RATED_FLOW / 2;
 /** Steam/liquid velocity ratio for the void fraction. */
 export const VOID_SLIP = 1.5;
+/**
+ * Subcooled boiling: the departure quality (where bubbles start to survive in
+ * subcooled water) is −SUBCOOLED_BOILING × node heat / rated node heat.
+ */
+export const SUBCOOLED_BOILING = 0.02;
 /** Void and coolant temperature follow the channel heat balance with this lag, s. */
 export const VOID_TAU = 1.0;
 
@@ -275,3 +288,8 @@ export const ECCS_FLOW = 150;
 export const ECCS_TEMP = 40;
 export const ECCS_LEVEL = 10;
 export const ECCS_PRESSURE = 6;
+
+// ---------------------------------------------------------------- Core damage (R7)
+
+/** Peak fuel centreline temperature at which fuel fragments and channels rupture, °C. */
+export const DAMAGE_FUEL_TEMP = 2800;
