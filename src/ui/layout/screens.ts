@@ -166,6 +166,7 @@ export const SCREENS: Screen[] = [
         widgets: [
           { kind: 'select', input: 'ROD.GROUP' },
           { kind: 'selectedRods' },
+          { kind: 'slider', input: 'ROD.SPEED' },
           { kind: 'button', input: 'ROD.OUT', label: '▲ Withdraw' },
           { kind: 'button', input: 'ROD.IN', label: '▼ Insert' },
           { kind: 'value', tag: 'ROD.MOVING' },
@@ -196,6 +197,7 @@ export const SCREENS: Screen[] = [
         title: 'Cooldown',
         widgets: [
           { kind: 'switch', input: 'COOLDOWN.RUN' },
+          { kind: 'slider', input: 'BLOWDOWN' },
           { kind: 'value', tag: 'COOLDOWN.MW' },
           { kind: 'value', tag: 'PUMPS.MW' },
           { kind: 'lamp', tag: 'RUNDOWN.ACTIVE', on: 'Pumps 3, 4, 7, 8 on turbine 2 rundown', off: 'All pumps on the station supply' },
@@ -331,6 +333,32 @@ export const SCREENS: Screen[] = [
       { title: 'Current scenario', widgets: [{ kind: 'scenario' }] },
       { title: 'Scenario library', span: 2, widgets: [{ kind: 'scenarioList' }] },
       { title: 'Fault injection (sandbox)', widgets: [{ kind: 'faults' }] },
+    ],
+  },
+  {
+    id: 'grid',
+    title: 'Grid',
+    key: '9',
+    panels: [
+      { title: 'Grid session', widgets: [{ kind: 'gridSession' }] },
+      {
+        title: 'Dispatch',
+        widgets: [
+          { kind: 'value', tag: 'GRID.TARGET', big: true },
+          { kind: 'value', tag: 'GEN.MWE', label: 'Generator output', big: true },
+          { kind: 'value', tag: 'GRID.DEVIATION', warn: [-20, 20], alarm: [-60, 60] },
+          { kind: 'value', tag: 'GRID.NEXT.TARGET' },
+          { kind: 'value', tag: 'GRID.NEXT.IN' },
+          { kind: 'value', tag: 'GRID.PRICE' },
+          { kind: 'switch', input: 'GRID.AUTO_DISPATCH' },
+          { kind: 'slider', input: 'REG.SP', readback: 'NI.POWER.MW' },
+          { kind: 'value', tag: 'ROD.ORM', warn: [30, 300], alarm: [15, 300] },
+          { kind: 'note', text: 'The turbines follow the reactor: change output with the power regulator setpoint (about 3.3 MW thermal per MWe). Auto-dispatch drives that setpoint for you, with the regulator in LAR or AR.' },
+        ],
+      },
+      { title: 'Forecast', span: 2, widgets: [{ kind: 'gridForecast' }] },
+      { title: 'Score', widgets: [{ kind: 'gridScore' }] },
+      { title: 'Output', span: 2, widgets: [{ kind: 'trend', title: 'Output and dispatch', unit: 'MWe', min: 0, pens: [{ tag: 'GEN.MWE' }, { tag: 'GRID.TARGET' }] }] },
     ],
   },
 ];

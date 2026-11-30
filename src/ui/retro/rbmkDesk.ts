@@ -57,8 +57,8 @@ function lattice(rods: RodInfo[]) {
 /** The present indication for a rod, by the classic lamp scheme. */
 function rodLamp(r: RodInfo, d: number, moving: boolean, selected: boolean, az5: boolean): string {
   if (r.kind === 'AZ' && az5) return 'red';
-  if (selected) return 'white';
   if (moving) return 'amber';
+  if (selected) return 'white';
   if (d <= 0.005) return r.kind === 'AZ' ? 'az' : 'green';
   if (d >= travel(r.kind) - 0.005) return 'red';
   return 'off';
@@ -79,9 +79,10 @@ export function rodLightPanel(ctx: UiContext): Rendered {
     const cx = 8 + col * P + P / 2;
     const cy = 8 + row * P + P / 2;
     const g = svg('g', { class: `rw-cell kind-${r.kind.toLowerCase()}`, transform: `translate(${cx} ${cy})`, tabindex: '0', role: 'button' });
-    const ring = svg('circle', { r: 9.5, class: 'rw-cell-ring' });
-    const lens = svg('circle', { r: 6.5, class: 'rw-cell-lens' });
-    const key = svg('rect', { x: -4, y: 8, width: 8, height: 3.5, rx: 1, class: 'rw-cell-key' });
+    // A square tile, as on the classic mosaic: a bezel, a square lens and the selection key below it.
+    const ring = svg('rect', { x: -11.5, y: -11.5, width: 23, height: 23, rx: 1.5, class: 'rw-cell-ring' });
+    const lens = svg('rect', { x: -8.5, y: -9, width: 17, height: 13.5, rx: 1, class: 'rw-cell-lens' });
+    const key = svg('rect', { x: -7, y: 6.5, width: 14, height: 3.2, rx: 0.8, class: 'rw-cell-key' });
     const title = svg('title', {});
     g.append(ring, lens, key, title);
     const toggle = () => void ctx.client.command('rods.toggle', { i: r.i });
@@ -105,7 +106,7 @@ export function rodLightPanel(ctx: UiContext): Rendered {
     'div',
     { className: 'rw-mosaic-legend' },
     ...[
-      ['white', 'Selected'],
+      ['white', 'Selected, or in the chosen group'],
       ['green', 'Upper limit (withdrawn)'],
       ['red', 'Lower limit (inserted)'],
       ['amber', 'Moving'],
@@ -114,14 +115,15 @@ export function rodLightPanel(ctx: UiContext): Rendered {
     ].map(([c, l]) => h('span', {}, h('i', { className: `rw-swatch ${c}` }), l)),
     h('span', {}, h('i', { className: 'rw-swatch off auto' }), 'Regulator rod in automatic'),
   );
-  const note = h('p', { className: 'w-note' }, 'Press a rod’s key (click the lamp) to select it, up to four. Right-click a regulator rod to take it to manual. Emergency rods all light red on AZ-5.');
+  const note = h('p', { className: 'w-note' }, 'Press a rod’s key (click the lamp) to select it, up to four. The lamps of the rods the drive will move light white: the selection, or the whole group chosen on the selector. Right-click a regulator rod to take it to manual. Emergency rods all light red on AZ-5.');
   const el = h('div', { className: 'rw-desk rw-wide' }, root, legend, note);
   return {
     el,
     update() {
       const pos = json<number[]>(ctx, 'ROD.POS', []);
       const motion = json<number[]>(ctx, 'ROD.MOTION', []);
-      const selected = new Set(json<number[]>(ctx, 'ROD.SELECTED', []));
+      // The rods the drive buttons will move: the selection, or every rod of the chosen group.
+      const selected = new Set(json<number[]>(ctx, 'ROD.DRIVEN', []));
       const manual = new Set(json<number[]>(ctx, 'ROD.MANUAL_REGS', []));
       const regMode = Number(ctx.input('REG.MODE'));
       const az5 = Boolean(ctx.value('AZ5.ACTIVE'));

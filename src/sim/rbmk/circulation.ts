@@ -163,6 +163,8 @@ export interface LoopInputs {
   hFeed: number;
   steam: number;
   cooldown: boolean;
+  /** Drum water let down to the purification circuit (blowdown), kg/s. */
+  blowdown?: number;
 }
 
 /** Riser void: mean channel void weighted towards the channel exit. */
@@ -216,8 +218,9 @@ export function stepLoop(l: LoopState, pumps: PumpState[], inp: LoopInputs, dt: 
   l.feed = inp.feed;
   l.steam = inp.steam;
   const hg = satP(l.p).hg;
-  l.m += (inp.feed - inp.steam) * dt;
-  l.u += ((inp.coreMW + l.pumpMW - l.cooldownMW) * 1000 + inp.feed * inp.hFeed - inp.steam * hg) * dt;
+  const bd = Math.max(0, Math.min(inp.blowdown ?? 0, l.m / Math.max(dt, 1e-9)));
+  l.m += (inp.feed - inp.steam - bd) * dt;
+  l.u += ((inp.coreMW + l.pumpMW - l.cooldownMW) * 1000 + inp.feed * inp.hFeed - inp.steam * hg - bd * satP(l.p).hf) * dt;
   solveDrum(l, alpha);
 }
 

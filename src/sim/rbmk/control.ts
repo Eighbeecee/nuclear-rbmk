@@ -11,6 +11,7 @@ import {
   REG_DEADBAND,
   REG_FULL_SPEED_ERROR,
   REG_RATE_TIME,
+  ROD_DRIVE_SPEED,
   SKALA_PERIOD,
   SKALA_REQUEST_TIME,
   WITHDRAW_BLOCK_PERIOD,
@@ -161,7 +162,11 @@ export function stepControl(ctl: ControlState, c: CoreState, inputs: Readonly<In
   const rods = group.value === GROUP_SELECTED ? ctl.selected : group.rods;
   if (dir < 0 && ctl.withdrawBlock) {
     if (!ctl.cocking) sig.say(`Rod withdrawal blocked: ${ctl.withdrawBlock}`);
-  } else if (dir) drive.push({ rods, dir });
+  } else if (dir) {
+    // The operator's speed setting (the regulators, power reductions and AZ-5 keep their own).
+    const v = Number(inputs['ROD.SPEED']);
+    drive.push({ rods, dir, speed: Number.isFinite(v) && v > 0 ? Math.min(1, v / ROD_DRIVE_SPEED) : 1 });
+  }
 
   // Automatic power regulator.
   const mode = Number(inputs['REG.MODE']);

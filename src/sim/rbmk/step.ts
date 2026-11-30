@@ -2,6 +2,8 @@
 import { stepAnnunciator } from '../../control/annunciator';
 import type { InputValues, StepContext } from '../../engine/types';
 import { stepGame } from '../game/game';
+import { autoDispatchSetpoint } from '../game/grid';
+import { setpointForMWe } from './grid';
 import { DAMAGE_FUEL_TEMP, ECCS_FLOW, ECCS_TEMP, MCP_PER_HALF, MCP_POWER_MW, TG_COUNT, TG_RATED_RPM } from '../params';
 import { hL } from '../water/water';
 import { activeAlarms, ALARMS } from './alarms';
@@ -15,10 +17,14 @@ import { GAME } from './game';
 import { stepControl } from './control';
 import { stepProtection } from './protection';
 import type { Unit2State } from './state';
-import { BRUA_OPEN, BRUK_OFF, stepSteam } from './steam';
+import { BRUA_OPEN, BRUK_OFF, generatorOutput, stepSteam } from './steam';
+import { PANEL } from './panel';
 
 const num = (v: unknown) => Number(v);
 const H_ECCS = hL(ECCS_TEMP);
+
+/** Integral time of the auto-dispatch trim, s. */
+const DISPATCH_TRIM_TIME = 120;
 
 const REGULATOR_ROD = RODS.map((r) => r.kind === 'AR' || r.kind === 'LAR');
 
@@ -33,6 +39,7 @@ export function stepPlant(s: Unit2State, inputs: Readonly<InputValues>, dt: numb
   const loop = fault(s, 'LOOP');
   s.ormLive = Boolean(inputs['ORM.LIVE']);
   s.blocks = Boolean(inputs['BLOCK.TG'] || inputs['BLOCK.DRUM'] || inputs['ECCS.BLOCK']);
+  for (const [tag, id] of PANEL) s.panel[tag] = num(inputs[id]);
   stepProtection(s, inputs, ctx);
 
   // Rods: operator, regulator, power reductions, cocking; AZ-5 inserts everything.
@@ -43,7 +50,12 @@ export function stepPlant(s: Unit2State, inputs: Readonly<InputValues>, dt: numb
     if (!s.notices[`say:${text}`]) ctx.emit({ kind: 'message', text });
     s.notices[`say:${text}`] = true;
   };
-  const cmd = stepControl(s.ctl, c, inputs, { az5: s.az5.active, say }, dt, ctx);
+  // Grid auto-dispatch drives the reactor setpoint (the turbines follow the reactor).
+  const dispatch = autoDispatchSetpoint(GAME, s, inputs);
+  if (dispatch === null || s.az5.active) s.dispatchTrim = 0;
+  else s.dispatchTrim = Math.max(-150, Math.min(150, s.dispatchTrim + ((dispatch - generatorOutput(s.steam)) * dt) / DISPATCH_TRIM_TIME));
+  const ctlInputs = dispatch === null ? inputs : { ...inputs, 'REG.SP': setpointForMWe(dispatch + s.dispatchTrim) };
+  const cmd = stepControl(s.ctl, c, ctlInputs, { az5: s.az5.active, say }, dt, ctx);
   if (fault(s, 'REG_FAIL')) {
     // Failed drives: the regulator rods stay put unless AZ-5 drops them.
     cmd.drive = cmd.drive.map((d) => ({ ...d, rods: d.rods.filter((i) => !REGULATOR_ROD[i]) }));
@@ -147,6 +159,7 @@ export function stepPlant(s: Unit2State, inputs: Readonly<InputValues>, dt: numb
         hFeed: s.protection.eccs ? (feed[h] * H_FEED + ECCS_FLOW * H_ECCS) / (feed[h] + ECCS_FLOW) : H_FEED,
         steam: steamOut[h],
         cooldown: Boolean(inputs['COOLDOWN.RUN']),
+        blowdown: num(inputs['BLOWDOWN']),
       },
       dt,
     );

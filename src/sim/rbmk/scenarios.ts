@@ -42,7 +42,7 @@ export const SCENARIOS: ScenarioDef<Unit2State>[] = [
     summary: 'Withdraw manual rods from hot standby, bring the reactor critical and hold it at 1–5 % power.',
     briefing: [
       'The unit is at hot standby: the loops at 270 °C on pump heat, pressure held by BRU-K, the reactor subcritical by about 2 % with xenon long gone.',
-      'Select rods or a manual group (G cycles the groups) and withdraw in steps, letting power settle between pulls. Near criticality the power climbs on its own; the period tells you how fast.',
+      'Withdraw all manual rods together in short pulls (half a second), letting power settle between them. Once power has risen about tenfold you are close: select up to four rods in different parts of the core and make quarter-second pulls. Near criticality the power climbs on its own; the period tells you how fast.',
       'Withdrawal is blocked while the period is shorter than 30 s, and AZ-5 trips below 20 s. Level off between 1 and 5 % by inserting a little.',
     ],
     objectives: [

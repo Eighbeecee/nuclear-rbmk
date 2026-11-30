@@ -9,7 +9,7 @@ The aim is the same fidelity as the PWR: simplified where realism would only add
 - the operational reactivity margin (ORM);
 - the positive scram effect of the original rod design.
 
-**Progress:** R0 to R7 are complete (section 7 notes what they changed in this plan). The open questions are settled (section 9); a few smaller defaults are listed there too.
+**Progress:** R0 to R9 are complete (section 7 notes what they changed in this plan). The open questions are settled (section 9); a few smaller defaults are listed there too.
 
 **Controls are deliberately different from the PWR.** There is no boron: reactivity is controlled only by rods (and xenon). The operator selects and drives individual control rods from a rod selection panel that shows every rod as a lamp in its place in the core lattice, watches a radial power map as well as an axial one, and gets the operational reactivity margin from a plant computer with a delay. Section 3.1 has the details.
 
@@ -406,6 +406,13 @@ Each milestone ends with something runnable, as with the PWR.
 - Pumps can be fed from a turbine-generator's own bus; when its stop valves close they slow with its shaft, which carries their load.
 - One-shot faults can be scenario events. Scenarios can carry a debrief, shown when they end.
 - Saves, sounds and preferences use a `unit2` prefix in browser storage so Unit 1 and Unit 2 on the same site do not share them.
+
+**What R8 and R9 changed in this plan:**
+- Drum blowdown (letdown to the purification circuit, 0–50 kg/s per loop) was added: heating the loops from cold expands the water past the AZ-5 drum level limit, and the plant needs a way to let it down. Heat-up targets 5.5 MPa (270 °C), where the pump suction stays subcooled with feedwater flowing; at 6.9 MPa and no power the pumps are close to cavitating.
+- The approach to criticality is taught in two stages: all manual rods together in short pulls while far from critical, then up to four selected rods once power has risen about tenfold. The coarse, loosely coupled core makes a whole group worth far too much per pull near criticality.
+- Grid auto-dispatch drives the reactor power setpoint (the turbines follow the reactor on pressure control), with an integral trim for the turbines' part-load efficiency. The Grid screen is key 9.
+- Tutorial checks and grid terms read control positions through PANEL.* tags, copied from the inputs each step.
+- The 1986 core runs hotter at full power than the upgraded one (peak node 2.6× average, hottest fuel about 2250 °C). Changing the reference rod pattern did not flatten it, and only the 1986 test uses that core, at low power, so it was left as is.
 
 ---
 

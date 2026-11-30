@@ -1,4 +1,5 @@
 /** Fill the tag values from the plant state. */
+import { PANEL } from './panel';
 import { unacknowledgedCount } from '../../control/annunciator';
 import type { TagValues } from '../../engine/types';
 import { totalDecayHeat } from '../core/decayHeat';
@@ -11,7 +12,7 @@ import { GAME } from './game';
 import { generatorOutput, turbineStateLabel } from './steam';
 import { tFromHL } from '../water/water';
 import { RODS, zoneHalf } from './lattice';
-import { regulatorAtLimit } from './control';
+import { GROUP_SELECTED, groupByValue, regulatorAtLimit } from './control';
 import type { Unit2State } from './state';
 
 const XE_EQ_100 = equilibriumXenon(1);
@@ -44,6 +45,8 @@ export function readPlant(s: Unit2State, out: TagValues): void {
   out['ROD.ORM.AGE'] = s.ormLive ? 0 : ctl.skala.age / 60;
   out['ROD.ORM.PENDING'] = ctl.skala.pending;
   out['ROD.SELECTED'] = JSON.stringify(ctl.selected);
+  const group = groupByValue(s.panel['ROD_GROUP'] ?? GROUP_SELECTED);
+  out['ROD.DRIVEN'] = JSON.stringify(group.value === GROUP_SELECTED ? ctl.selected : group.rods);
   out['ROD.MOTION'] = JSON.stringify(c.rods.motion);
   out['ROD.MANUAL_REGS'] = JSON.stringify(ctl.manualRegs);
   out['ROD.WITHDRAW.BLOCK'] = ctl.withdrawBlock || '—';
@@ -121,6 +124,7 @@ export function readPlant(s: Unit2State, out: TagValues): void {
   out['AZ5.ACTIVE'] = s.az5.active || s.damage.destroyed;
   out['AZ5.CAUSE'] = s.damage.destroyed ? 'CORE DESTROYED' : s.az5.cause || '—';
   out['CORE.DESTROYED'] = s.damage.destroyed;
+  for (const [k] of PANEL) out[`PANEL.${k}`] = s.panel[k] ?? NaN;
   out['CORE.DAMAGE'] = s.damage.destroyed ? s.damage.cause : '—';
   out['CORE.PEAK_POWER'] = s.damage.peakPower * 100;
   const rd = s.rundown ? s.steam.turbines[s.rundown.tg]! : undefined;

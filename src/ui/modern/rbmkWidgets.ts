@@ -105,7 +105,7 @@ export function rodMapWidget(ctx: UiContext): Rendered {
       ['az', 'Emergency (AZ)'],
     ].map(([k, l]) => h('span', {}, h('i', { className: `rod-swatch rod-${k}` }), l)),
   );
-  const note = h('p', { className: 'w-note' }, 'Click a rod to select it (up to four); the arc shows how far it is inserted. Right-click a regulator rod to take it to manual. Zones are tinted by power: blue below average, red above.');
+  const note = h('p', { className: 'w-note' }, 'Click a rod to select it (up to four); rods in the chosen group are ringed too. The arc shows how far each rod is inserted. Right-click a regulator rod to take it to manual. Zones are tinted by power: blue below average, red above.');
   const el = h('div', { className: 'w-rodmap' }, root, legend, note);
   return {
     el,
@@ -113,6 +113,7 @@ export function rodMapWidget(ctx: UiContext): Rendered {
       const pos = json<number[]>(ctx, 'ROD.POS', []);
       const motion = json<number[]>(ctx, 'ROD.MOTION', []);
       const selected = new Set(json<number[]>(ctx, 'ROD.SELECTED', []));
+      const driven = new Set(json<number[]>(ctx, 'ROD.DRIVEN', []));
       const manual = new Set(json<number[]>(ctx, 'ROD.MANUAL_REGS', []));
       const regMode = Number(ctx.input('REG.MODE'));
       const n = ctx.num('NI.POWER.PCT') || 1;
@@ -121,11 +122,12 @@ export function rodMapWidget(ctx: UiContext): Rendered {
         const d = pos[it.r.i] ?? 0;
         const travel = it.r.kind === 'USP' ? 3.5 : 7;
         const auto = ((regMode === 1 && it.r.kind === 'AR') || (regMode === 2 && it.r.kind === 'LAR')) && !manual.has(it.r.i);
-        const key = `${d}|${motion[it.r.i]}|${selected.has(it.r.i)}|${auto}`;
+        const key = `${d}|${motion[it.r.i]}|${selected.has(it.r.i)}|${driven.has(it.r.i)}|${auto}`;
         if (key === it.last) continue;
         it.last = key;
         it.ins.setAttribute('stroke-dasharray', `${(d / travel) * circ} ${circ}`);
         it.g.classList.toggle('selected', selected.has(it.r.i));
+        it.g.classList.toggle('driven', driven.has(it.r.i) && !selected.has(it.r.i));
         it.g.classList.toggle('moving', (motion[it.r.i] ?? 0) !== 0);
         it.g.classList.toggle('auto', auto);
         it.title.textContent = `${it.r.kind} ${it.r.label}${it.r.group ? ` (group ${it.r.group})` : ''}: ${d.toFixed(2)} m inserted${auto ? ', automatic' : ''}`;

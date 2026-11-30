@@ -1,7 +1,8 @@
 /** Unit 2 operator inputs. */
 import { MODE_AUTO_OPTIONS } from './modes';
 import type { InputDef } from '../../engine/types';
-import { CHANNEL_PRESSURE, DRUM_LEVEL_NORMAL, MCP_PER_HALF, RATED_THERMAL_MW, TG_COUNT, TG_RATED_MWE, ZRK_NORMAL } from '../params';
+import { GAME_INPUTS } from '../game/game';
+import { CHANNEL_PRESSURE, ROD_DRIVE_SPEED, DRUM_LEVEL_NORMAL, MCP_PER_HALF, RATED_THERMAL_MW, TG_COUNT, TG_RATED_MWE, ZRK_NORMAL } from '../params';
 import { EFW_AUTO_MODE, EFW_MODE_OPTIONS, FW_AUTO } from './feed';
 import { GROUP_ALL_MANUAL, REG_MODE_OPTIONS, REG_OFF, ROD_GROUPS } from './control';
 import { BRUA_AUTO, BRUA_MODE_OPTIONS, BRUK_AUTO, BRUK_MODE_OPTIONS, PRESS_MODE_OPTIONS, PRESS_TURBINE } from './steam';
@@ -12,6 +13,7 @@ export const INPUTS: InputDef[] = [
   { id: 'ROD.GROUP', label: 'Rods to drive', group: 'Reactor', kind: 'select', options: ROD_GROUPS.map(({ value, label, short }) => ({ value, label, short })), default: GROUP_ALL_MANUAL },
   { id: 'ROD.OUT', label: 'Withdraw', group: 'Reactor', kind: 'button', default: false },
   { id: 'ROD.IN', label: 'Insert', group: 'Reactor', kind: 'button', default: false },
+  { id: 'ROD.SPEED', label: 'Rod drive speed', group: 'Reactor', unit: 'm/s', kind: 'analog', min: 0.02, max: ROD_DRIVE_SPEED, step: 0.02, default: ROD_DRIVE_SPEED },
   { id: 'REG.MODE', label: 'Power regulator', group: 'Reactor', kind: 'select', options: REG_MODE_OPTIONS, default: REG_OFF },
   { id: 'REG.SP', label: 'Power setpoint', group: 'Reactor', unit: 'MW', kind: 'analog', min: 0, max: RATED_THERMAL_MW * 1.05, step: 10, default: 0 },
   { id: 'REG.RATE', label: 'Power ramp rate', group: 'Reactor', unit: 'MW/min', kind: 'analog', min: 5, max: 300, step: 5, default: 60 },
@@ -41,6 +43,7 @@ export const INPUTS: InputDef[] = [
     default: ZRK_NORMAL * 100,
   })),
   { id: 'COOLDOWN.RUN', label: 'Cooldown circuit', group: 'Circulation', kind: 'switch', default: false },
+  { id: 'BLOWDOWN', label: 'Drum blowdown (to purification), per loop', group: 'Circulation', unit: 'kg/s', kind: 'analog', min: 0, max: 50, step: 1, default: 0 },
 
   // Drum pressure and steam.
   { id: 'PRESS.MODE', label: 'Pressure regulator', group: 'Steam', kind: 'select', options: PRESS_MODE_OPTIONS, default: PRESS_TURBINE },
@@ -66,4 +69,5 @@ export const INPUTS: InputDef[] = [
     { id: `TG.${k + 1}.LOAD`, label: `TG ${k + 1} load setpoint`, group: 'Turbines', unit: 'MWe', kind: 'analog' as const, min: 0, max: TG_RATED_MWE * 1.05, step: 1, default: 0 },
   ]).flat(),
   { id: 'TG.LOAD.RATE', label: 'Turbine load rate', group: 'Turbines', unit: 'MWe/min', kind: 'analog', min: 1, max: 100, step: 1, default: 20 },
+  ...GAME_INPUTS,
 ];

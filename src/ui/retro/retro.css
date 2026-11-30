@@ -340,7 +340,7 @@
 /* ---------------------------------------------------------------- RBMK desk (R6) */
 /* Rod light panel: a black mosaic of lamps with a selection key under each. */
 .rw-desk { display: flex; flex-direction: column; gap: 8px; }
-.rw-mosaic { width: 100%; max-width: 640px; margin: 0 auto; display: block; }
+.rw-mosaic { width: 100%; max-width: 660px; margin: 0 auto; display: block; }
 .rw-mosaic-bg { fill: #141816; stroke: #3a4540; stroke-width: 2; }
 .rw-cell { cursor: pointer; }
 .rw-cell:focus { outline: none; }
@@ -360,7 +360,7 @@
 @media (prefers-reduced-motion: reduce) { .rw-cell-lens.amber { animation: none; } }
 .rw-mosaic-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; font-size: 11px; color: var(--muted); }
 .rw-mosaic-legend span { display: inline-flex; align-items: center; gap: 5px; }
-.rw-swatch { width: 11px; height: 11px; border-radius: 50%; border: 1px solid #050605; display: inline-block; background: #3a403c; }
+.rw-swatch { width: 11px; height: 11px; border-radius: 2px; border: 1px solid #050605; display: inline-block; background: #3a403c; }
 .rw-swatch.white { background: #fbfaf2; } .rw-swatch.green { background: #2fd35d; } .rw-swatch.red { background: #ff4430; }
 .rw-swatch.amber { background: #ffb000; } .rw-swatch.az { background: #ffe14d; }
 .rw-swatch.auto { box-shadow: 0 0 0 2px #3d8bff; }

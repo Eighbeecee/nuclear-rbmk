@@ -418,3 +418,4 @@
 .w-roddials .rw-pdial-zero { stroke: var(--muted); stroke-width: 1.2; }
 .w-roddials .rw-pdial-needle { stroke: var(--accent); stroke-width: 1.6; stroke-linecap: round; }
 .w-roddials .rw-pdial-hub { fill: var(--accent); }
+.rod.driven .rod-body { stroke: #ffe066; stroke-width: 3; }

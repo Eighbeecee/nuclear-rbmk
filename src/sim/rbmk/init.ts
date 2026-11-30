@@ -31,6 +31,7 @@ import type { Unit2State } from './state';
 import { PRESS_BRUK, PRESS_TURBINE, type SteamState } from './steam';
 import { newControl, REG_LAR, REG_OFF } from './control';
 import { newProtection } from './protection';
+import { PANEL } from './panel';
 import { loadedTurbine, trippedTurbine } from './turbine';
 
 /** The sandbox, grid mode and tutorials use the upgraded core; scenarios choose. */
@@ -175,6 +176,8 @@ export function plantFromSpec(sp: PlantSpec, design: CoreDesign, key: string): {
     protection: newProtection(b),
     ormLive: false,
     blocks: false,
+    panel: {},
+    dispatchTrim: 0,
     az5: { active: false, cause: '' },
     rundown: null,
     damage: { destroyed: false, cause: '', time: 0, peakPower: 0 },
@@ -199,5 +202,6 @@ export function plantFromSpec(sp: PlantSpec, design: CoreDesign, key: string): {
   b.loads.forEach((mwe, k) => (inputs[`TG.${k + 1}.LOAD`] = Math.round(mwe)));
   inputs['REG.MODE'] = regMode;
   inputs['REG.SP'] = Math.round(b.core.kinetics.n * RATED_THERMAL_MW);
+  for (const [tag, id] of PANEL) state.panel[tag] = Number(inputs[id]);
   return { state, inputs };
 }

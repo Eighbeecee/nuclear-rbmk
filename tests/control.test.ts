@@ -34,6 +34,37 @@ const lar = RODS.filter((r) => r.kind === 'LAR').map((r) => r.i);
 const az = RODS.filter((r) => r.kind === 'AZ').map((r) => r.i);
 
 describe('rod selection', () => {
+  it('publishes the rods the drive will move: the selection, or the chosen group', () => {
+    const p = plant('power-100');
+    const driven = () => JSON.parse(String(p.tags()['ROD.DRIVEN'])) as number[];
+    p.e.setInput('ROD.GROUP', 3);
+    p.run(0.1);
+    expect(driven()).toEqual(RODS.filter((r) => r.kind === 'RR' && r.group === 3).map((r) => r.i));
+    p.e.setInput('ROD.GROUP', GROUP_SELECTED);
+    p.e.command('rods.toggle', { i: rr[5]! });
+    p.run(0.1);
+    expect(driven()).toEqual([rr[5]]);
+  });
+
+  it('drives the operator’s rods at the chosen speed', () => {
+    const shallow = RODS.find((r) => r.kind === 'RR' && plantInit('power-100').state.core.rods.pos[r.i]! < 1)!.i;
+    const moved = (speed: number) => {
+      const p = plant('power-100');
+      p.e.setInput('REG.MODE', 0);
+      p.e.setInput('ROD.GROUP', GROUP_SELECTED);
+      p.e.setInput('ROD.SPEED', speed);
+      p.e.command('rods.toggle', { i: shallow });
+      const d0 = p.s().core.rods.pos[shallow]!;
+      for (let i = 0; i < 40; i++) {
+        p.e.setInput('ROD.IN', true);
+        p.e.stepOnce();
+      }
+      return p.s().core.rods.pos[shallow]! - d0;
+    };
+    expect(moved(0.4)).toBeCloseTo(0.8, 2);
+    expect(moved(0.1)).toBeCloseTo(0.2, 2);
+  });
+
   it('selects up to four rods, refuses emergency rods and regulator rods in automatic', () => {
     const p = plant('power-100');
     const toggle = (i: number) => p.e.command('rods.toggle', { i });

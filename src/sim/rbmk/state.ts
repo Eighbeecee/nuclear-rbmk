@@ -20,6 +20,10 @@ export interface Unit2State {
   /** Display options and trip blocks copied from the inputs each step (for the read-out and alarms). */
   ormLive: boolean;
   blocks: boolean;
+  /** Control positions copied from the inputs each step, for tutorials and the advisor (PANEL.* tags). */
+  panel: Record<string, number>;
+  /** Grid auto-dispatch trim, MWe: integral correction for the turbines' part-load efficiency. */
+  dispatchTrim: number;
   az5: {
     active: boolean;
     cause: string;
